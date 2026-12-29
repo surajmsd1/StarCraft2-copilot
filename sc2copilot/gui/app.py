@@ -103,6 +103,10 @@ class App(tk.Tk):
 
         left = ttk.Frame(main)
         left.pack(side="left", fill="y", padx=(0, 8))
+        self.me_label = ttk.Label(left, text="", cursor="hand2", foreground="#0066cc")
+        self.me_label.pack(anchor="w", pady=(0, 6))
+        self.me_label.bind("<Button-1>", self._edit_me)
+        self._refresh_me()
         ttk.Label(left, text="My builds").pack(anchor="w")
         self.build_list = tk.Listbox(left, width=36, exportselection=False)
         self.build_list.pack(fill="y", expand=True)
@@ -151,10 +155,6 @@ class App(tk.Tk):
         ttk.Button(bottom, text="Test voice", command=self._test_voice).pack(side="left", padx=6)
         self.status = ttk.Label(bottom, text="SC2: looking...", anchor="e")
         self.status.pack(side="right")
-        self.me_label = ttk.Label(bottom, text="", cursor="hand2", foreground="#0066cc")
-        self.me_label.pack(side="right", padx=10)
-        self.me_label.bind("<Button-1>", self._edit_me)
-        self._refresh_me()
 
     # ---------- event pump ----------
 
@@ -227,7 +227,7 @@ class App(tk.Tk):
         lines.append(" when  supply  what")
         for step in build.sorted_steps():
             supply = f"{step.supply}" if step.supply is not None else "-"
-            lines.append(f"{format_time(step.time):>5}  {supply:>5}   {step.action}")
+            lines.append(f"{format_time(step.time):>5}  {supply:>5}   {step.label}")
         if build.benchmarks:
             lines.append("")
             lines.append("Timings hit in the source replay:")
@@ -250,7 +250,7 @@ class App(tk.Tk):
 
     def _refresh_me(self) -> None:
         name = load_settings().get("player_name", "")
-        self.me_label.config(text=f"Me: {name or 'click to set'}")
+        self.me_label.config(text=f"Me: {name} (click to change)" if name else "Me: click to set your name")
 
     def _edit_me(self, _event=None) -> None:
         from tkinter import simpledialog
@@ -521,7 +521,7 @@ class App(tk.Tk):
 
         def worker():
             try:
-                from ..analyze.compare import compare, render_report
+                from ..analyze.compare import review
                 from ..replay.extract import extract_build, list_players
                 planned = Build.load(path)
                 players = list_players(str(replay))
@@ -531,7 +531,7 @@ class App(tk.Tk):
                     return
                 self._post("log", f"Analyzing {target['name']} ({target['race']}) - {how}.")
                 actual = extract_build(str(replay), player=target["name"], include_workers=True)
-                self._post("log", render_report(compare(planned, actual)))
+                self._post("log", review(planned, actual))
             except Exception as exc:
                 self._post("log", f"Review failed: {exc}")
 
@@ -555,9 +555,10 @@ class App(tk.Tk):
         if race:
             same_race = [p for p in players if str(p["race"]).lower() == race]
             if len(same_race) == 1:
-                suffix = " ('Me' is not set - click Me: below to set it)" if not me else ""
+                suffix = " ('Me' is not set - click Me: top left to set it)" if not me else (
+                    f"; your name '{me}' is not in it")
                 return same_race[0], f"only {planned.race} player in this game{suffix}"
-        return players[0], "first player in replay (set 'Me:' below for accurate reviews)"
+        return players[0], "first player in replay (set 'Me:' top left for accurate reviews)"
 
     # ---------- background loops ----------
 

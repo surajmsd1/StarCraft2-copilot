@@ -1,4 +1,4 @@
-from sc2copilot.analyze.compare import compare, render_report
+from sc2copilot.analyze.compare import compare, render_report, review
 from sc2copilot.models import Benchmark, Build, BuildStep
 
 
@@ -93,3 +93,27 @@ def test_report_hides_worker_spam():
     assert "Drone" not in report
     assert "Hatchery" in report
     assert "worker-production steps hidden" in report
+
+
+def test_review_does_not_score_a_different_race():
+    plan = Build(name="reapers", race="Terran", steps=[BuildStep(time=95, action="Reaper")])
+    act = Build(
+        name="a",
+        race="Zerg",
+        steps=[
+            BuildStep(time=13, action="Drone"),
+            BuildStep(time=45, action="SpawningPool"),
+            BuildStep(time=134, action="Roach", count=3),
+        ],
+    )
+    text = review(plan, act)
+    assert "MISS" not in text
+    assert "Zerg" in text and "Terran" in text
+    assert "SpawningPool" in text and "Roach x3" in text
+    assert "Drone" not in text
+
+
+def test_review_scores_same_race():
+    plan = Build(name="p", race="Terran", steps=[BuildStep(time=95, action="Reaper")])
+    act = Build(name="a", race="Terran", steps=[BuildStep(time=97, action="Reaper")])
+    assert "Matched 1/1" in review(plan, act)

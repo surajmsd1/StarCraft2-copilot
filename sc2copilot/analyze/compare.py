@@ -107,6 +107,34 @@ def _names_equal(a: str, b: str) -> bool:
     return norm(a) == norm(b)
 
 
+def review(planned: Build, actual: Build) -> str:
+    """Post-game text for `actual`: scored against the plan when both are the
+    same race, otherwise just what was played. Scoring a Zerg game against a
+    Terran build can only ever produce a wall of MISS lines."""
+    if planned.race and actual.race and planned.race.lower() != actual.race.lower():
+        return "\n".join([
+            f"Not scored: this game was played as {actual.race}, but the selected build"
+            f" '{planned.name}' is {planned.race}.",
+            f"Select a {actual.race} build on the left to get a score. What was played:",
+            "",
+            render_opener(actual),
+        ])
+    return render_report(compare(planned, actual))
+
+
+def render_opener(actual: Build, until: float = 300.0) -> str:
+    """What was built and the key timings, up to `until` seconds."""
+    lines = [f"Opener (first {format_time(until)}):"]
+    for step in actual.sorted_steps():
+        if step.time <= until and step.action not in WORKER_ACTIONS:
+            lines.append(f"       {format_time(step.time)}  {step.label}")
+    timings = [b for b in actual.benchmarks if b.time <= until]
+    if timings:
+        lines += ["", "Key timings:"]
+        lines += [f"       {format_time(b.time)}  {b.name}" for b in timings]
+    return "\n".join(lines)
+
+
 def render_report(comparison: Comparison) -> str:
     """Human-readable post-game report."""
     lines = [f"Build review: {comparison.build_name}", "=" * (14 + len(comparison.build_name)), ""]

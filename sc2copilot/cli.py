@@ -48,7 +48,7 @@ def cmd_show(args) -> int:
     print()
     for step in build.sorted_steps():
         supply = f"{step.supply:>3}" if step.supply is not None else "  ."
-        print(f"  {format_time(step.time):>5}  {supply}  {step.action}")
+        print(f"  {format_time(step.time):>5}  {supply}  {step.label}")
     if build.benchmarks:
         print("\nBenchmarks:")
         for b in build.benchmarks:
@@ -75,12 +75,12 @@ def cmd_practice(args) -> int:
 
 
 def cmd_review(args) -> int:
-    from .analyze.compare import compare, render_report
+    from .analyze.compare import review
     from .replay.extract import extract_build
 
     planned = Build.load(args.build)
     actual = extract_build(args.replay, player=args.player, include_workers=True)
-    print(render_report(compare(planned, actual)))
+    print(review(planned, actual))
     return 0
 
 

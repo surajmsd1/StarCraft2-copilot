@@ -60,6 +60,10 @@ class BuildStep:
     warn: float = 0.0  # if > lead: also give a heads-up this early ("X coming up")
 
     @property
+    def label(self) -> str:
+        return self.action if self.count <= 1 else f"{self.action} x{self.count}"
+
+    @property
     def spoken_cue(self) -> str:
         return self.cue or self.action
 
