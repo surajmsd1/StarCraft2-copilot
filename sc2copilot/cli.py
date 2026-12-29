@@ -97,6 +97,13 @@ def cmd_timings(args) -> int:
     return 0
 
 
+def cmd_optimize(args) -> int:
+    from .optimizer import open_page
+
+    print(f"Opened {open_page(args.replay, args.player)}")
+    return 0
+
+
 def cmd_gui(args) -> int:
     from .gui.app import main as gui_main
 
@@ -139,6 +146,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("gui", help="Open the graphical app")
     p.set_defaults(func=cmd_gui)
+
+    p = sub.add_parser("optimize", help="Open the Zerg build optimizer in your browser")
+    p.add_argument("replay", nargs="?", help="Replay to compare with the fastest build")
+    p.add_argument("-p", "--player", help="Your exact name in the replay")
+    p.set_defaults(func=cmd_optimize)
 
     p = sub.add_parser("timings", help="Print key timings (first blood, proxies...) from a replay")
     p.add_argument("replay")

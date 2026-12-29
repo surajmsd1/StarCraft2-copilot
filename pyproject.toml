@@ -28,4 +28,4 @@ sc2copilot-gui = "sc2copilot.gui.app:main"
 include = ["sc2copilot*"]
 
 [tool.setuptools.package-data]
-sc2copilot = ["data/builds/*.json"]
+sc2copilot = ["data/builds/*.json", "optimizer/*.html", "optimizer/*.js", "optimizer/*.json"]

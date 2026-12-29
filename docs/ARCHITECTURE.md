@@ -68,6 +68,11 @@ sc2copilot/
   practice/coach.py      CueScheduler (pure, tested) + run_coach loop; live/sim clocks
   practice/announce.py   console + optional pyttsx3 TTS on a worker thread
   analyze/compare.py     plan vs actual matching + text report
+  optimizer/             separate build optimizer page (Zerg)
+    engine.js            patch numbers + production simulator + search (page, worker and Node)
+    app.js, page.html    the page: goal, drone slider, build list, 3D playback, replay comparison
+    replay_data.py       replay -> the player's steps, supply blocks, first fight, map heights
+    bake.js, baked.json  example goals solved ahead of time
   cli.py                 import / show / practice / review / timings
 ```
 

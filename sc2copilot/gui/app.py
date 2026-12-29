@@ -116,6 +116,7 @@ class App(tk.Tk):
         ttk.Button(left, text="Browse all replays...", command=self._browse_replays).pack(fill="x", pady=2)
         ttk.Button(left, text="Import replay file...", command=self._import_browse).pack(fill="x", pady=2)
         ttk.Button(left, text="Open builds folder", command=self._open_builds_folder).pack(fill="x", pady=2)
+        ttk.Button(left, text="Build optimizer (Zerg)", command=self._open_optimizer).pack(fill="x", pady=2)
 
         right = ttk.Frame(main)
         right.pack(side="left", fill="both", expand=True)
@@ -511,6 +512,27 @@ class App(tk.Tk):
             messagebox.showinfo("No replays found", "Couldn't find your replay folder.")
             return
         self._review(replay)
+
+    def _open_optimizer(self) -> None:
+        """Open the optimizer page, with the newest replay's game in it when possible."""
+        replay, me = newest_replay(self.replay_dirs), load_settings().get("player_name")
+
+        def worker():
+            from ..optimizer import open_page
+
+            try:
+                open_page(str(replay) if replay else None, me)
+                self._post("log", "Build optimizer opened in your browser"
+                           + (f", with {replay.name}." if replay else "."))
+            except Exception as exc:
+                try:
+                    open_page()
+                    self._post("log", f"Build optimizer opened without your last game ({exc}).")
+                except Exception as exc2:
+                    self._post("log", f"Couldn't open the build optimizer: {exc2}")
+
+        self._log("Opening the build optimizer...")
+        threading.Thread(target=worker, daemon=True).start()
 
     def _review(self, replay: Path) -> None:
         path = self._selected_build_path()

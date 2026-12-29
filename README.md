@@ -60,6 +60,15 @@ sc2copilot timings "path/to/game.SC2Replay" -p YourName
 
 Replays live under `Documents/StarCraft II/Accounts/<id>/<handle>/Replays/Multiplayer/` — the newest file there is the game you just played.
 
+## Build optimizer (Zerg)
+
+A separate web page: pick units, drag a slider for how many drones you want, and it searches for the fastest build. It shows the timed build order, plays it back on a 3D map with your main at the top, and compares it with your own replay.
+
+- In the app: **Build optimizer** (uses your newest replay).
+- Command line: `sc2copilot optimize [game.SC2Replay] [-p YourExactName]`
+
+Patch numbers live in one block at the top of `sc2copilot/optimizer/engine.js`. After changing them, run `node sc2copilot/optimizer/bake.js` (a few minutes) to re-solve the example goals.
+
 ## Is this legal in ranked?
 
 Yes, by design. sc2copilot never reads game memory, never injects, and never automates anything. It uses exactly two passive data sources:
