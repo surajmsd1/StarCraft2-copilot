@@ -72,6 +72,7 @@ sc2copilot/
     engine.js            patch numbers + production simulator + search (page, worker and Node)
     app.js, page.html    the page: goal, drone slider, build list, 3D playback, replay comparison
     replay_data.py       replay -> the player's steps, supply blocks, first fight, map heights
+    server.py            serves the page to this PC only and takes builds back for the coach
     bake.js, baked.json  example goals solved ahead of time
   cli.py                 import / show / practice / review / timings
 ```

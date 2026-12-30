@@ -19,7 +19,7 @@ def open_page(replay: Optional[str] = None, me: Optional[str] = None) -> Path:
     return out
 
 
-def build_page(replay: Optional[str] = None, me: Optional[str] = None) -> str:
+def build_page(replay: Optional[str] = None, me: Optional[str] = None, in_app: bool = False) -> str:
     """The optimizer as one HTML file, with a replay's game built in if given."""
     game = "null"
     if replay:
@@ -39,6 +39,7 @@ def build_page(replay: Optional[str] = None, me: Optional[str] = None) -> str:
     parts = {
         "/*ENGINE*/": (HERE / "engine.js").read_text(encoding="utf-8"),
         "/*GAME*/null": game.replace("</", "<\\/"),
+        "/*IN_APP*/false": "true" if in_app else "false",
         "/*BAKED*/{}": (HERE / "baked.json").read_text(encoding="utf-8"),
         "/*APP*/": (HERE / "app.js").read_text(encoding="utf-8"),
     }

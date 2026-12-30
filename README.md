@@ -64,7 +64,7 @@ Replays live under `Documents/StarCraft II/Accounts/<id>/<handle>/Replays/Multip
 
 A separate web page: pick units, drag a slider for how many drones you want, and it searches for the fastest build. It shows the timed build order, plays it back on a 3D map with your main at the top, and compares it with your own replay.
 
-- In the app: **Build optimizer** (uses your newest replay).
+- In the app: **Build optimizer (Zerg)** (uses your newest replay). **Coach me on this build** on that page saves the build to your list and starts the voice coach on it; it stays armed game after game until you press Stop.
 - Command line: `sc2copilot optimize [game.SC2Replay] [-p YourExactName]`
 
 Patch numbers live in one block at the top of `sc2copilot/optimizer/engine.js`. After changing them, run `node sc2copilot/optimizer/bake.js` (a few minutes) to re-solve the example goals.

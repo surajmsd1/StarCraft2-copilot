@@ -128,19 +128,38 @@ function grouped(steps) { // runs of the same step within a few seconds become o
   return out;
 }
 const amount = (s) => (D[s.a] && D[s.a].n || 1) * s.n;
+const CHORES = { off: () => 'Drones off gas (enough banked)', gas: (r) => r.n + ' drones to gas', inject: () => 'Queen inject' };
+const stepText = (r) => CHORES[r.a] ? CHORES[r.a](r) : amount(r) > 1 ? amount(r) + ' ' + plural(r.a, 2) : nice(r.a);
 let rows = [];
 function drawSteps() {
   rows = plan ? grouped(plan.steps) : [];
-  if (plan && plan.offGas && plan.offGas < plan.T - 3) { const i = rows.findIndex((r) => r.t > plan.offGas); rows.splice(i < 0 ? rows.length : i, 0, { a: 'off', t: plan.offGas, u: '', n: 1 }); }
+  if (plan) {
+    const extra = plan.chores.filter((c) => c.a !== 'inject' || c.t < plan.T - E.RULES.injectTime); // later injects give no larva in time
+    if (plan.offGas && plan.offGas < plan.T - 3) extra.push({ a: 'off', t: plan.offGas, n: 1 });
+    rows = rows.concat(extra.map((c) => ({ ...c, u: '' }))).sort((p, q) => p.t - q.t);
+  }
   const seen = {}; rows.forEach((r) => { seen[r.u] = (seen[r.u] || 0) + 1; });
-  $('steps').innerHTML = rows.map((r, i) => `<li data-i="${i}" class="${r.u !== '' && seen[r.u] > 1 ? 'same' : ''}"><span class="sup">${r.u}</span><span class="${r.a === 'off' ? 'gasc' : kind(r.a)}">${r.a === 'off' ? 'Drones off gas (enough banked)' : (amount(r) > 1 ? amount(r) + ' ' + plural(r.a, 2) : nice(r.a))}</span><span class="t">${clock(r.t)}</span></li>`).join('');
+  $('steps').innerHTML = rows.map((r, i) => `<li data-i="${i}" class="${r.u !== '' && seen[r.u] > 1 ? 'same' : ''}"><span class="sup">${r.u}</span><span class="${CHORES[r.a] ? 'dim' : kind(r.a)}">${stepText(r)}</span><span class="t">${clock(r.t)}</span></li>`).join('');
 }
 $('steps').addEventListener('click', (e) => { const li = e.target.closest('li'); if (li) { setMode('best'); state.t = rows[+li.dataset.i].t; tick(); } });
 $('copy').addEventListener('click', () => {
   if (!plan) return;
-  const text = goalText() + ' at ' + clock(plan.T) + '\n' + rows.map((r) => `${String(r.u).padStart(3)}  ${clock(r.t)}  ${r.a === 'off' ? 'Drones off gas' : (amount(r) > 1 ? amount(r) + ' ' : '') + plural(r.a, amount(r))}`).join('\n');
+  const text = goalText() + ' at ' + clock(plan.T) + '\n' + rows.map((r) => `${String(r.u).padStart(3)}  ${clock(r.t)}  ${stepText(r)}`).join('\n');
   navigator.clipboard.writeText(text).then(() => { $('copy').textContent = 'Copied'; }, () => { $('copy').textContent = 'Copy blocked here'; });
   setTimeout(() => { $('copy').textContent = 'Copy build'; }, 1600);
+});
+
+// ---------- hand the build to the voice coach (the desktop app serves this page and listens) ----------
+const say = (text) => { $('coached').textContent = text; };
+$('coach').addEventListener('click', async () => {
+  if (!plan) return;
+  if (!IN_APP) return say('Voice coaching runs in the SC2 Copilot app. Open the app, press “Build optimizer (Zerg)”, and use this button on the page it opens.');
+  say('Sending…');
+  const steps = rows.map((r) => ({ a: r.a, t: r.t, u: r.u === '' ? null : r.u, n: CHORES[r.a] ? r.n : amount(r) }));
+  try {
+    const res = await fetch('coach', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: `${goalText()} (${clock(plan.T)})`, patch: E.RULES.patch, steps }) });
+    const out = await res.json(); say(out.message);
+  } catch (e) { say('The SC2 Copilot app did not answer. If you closed it, open it and press “Build optimizer (Zerg)” again.'); }
 });
 
 const goalText = () => Object.entries(state.units).map(([u, n]) => `${n} ${plural(u, n)}`).join(', ') + ` with ${state.drones} drones`;
@@ -354,7 +373,8 @@ function render() {
   $('time').textContent = plan ? clock(plan.T) : '–';
   $('plan').innerHTML = plan ? describe(plan) : key(state.units) ? 'Searching…' : '';
   drawChart();
-  if (plan !== shown) { shown = plan; drawSteps(); drawMine(); if (plan && state.t === 0 && !state.playing) state.t = plan.T; loadMap(); }
+  $('coach').disabled = !plan;
+  if (plan !== shown) { shown = plan; say(''); $('trick').hidden = !(plan && plan.steps.some((s) => s.a === TRICK)); drawSteps(); drawMine(); if (plan && state.t === 0 && !state.playing) state.t = plan.T; loadMap(); }
   tick();
 }
 $('legend').innerHTML = [['Goal reached', '--hot'], ...LINES.map((l) => ['First ' + nice(l[0]), l[1]])].map((l) => `<span><i style="background:var(${l[1]})"></i>${l[0]}</span>`).join('');

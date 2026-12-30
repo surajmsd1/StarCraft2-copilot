@@ -143,6 +143,8 @@ def render_report(comparison: Comparison) -> str:
     for r in comparison.results:
         plan_t = format_time(r.planned.time)
         label = r.planned.action
+        if r.planned.action in WORKER_ACTIONS:
+            continue  # summed up below: one line per drone would bury the rest
         if r.planned.kind != "build":
             lines.append(f"  ~    {plan_t}  {label}  (cue-only, not judged from replay)")
         elif not r.matched:
@@ -156,8 +158,17 @@ def render_report(comparison: Comparison) -> str:
                 f" ({sign}{abs(delta):.0f}s)"
             )
 
-    extras = [s for s in comparison.extra_actions if s.action not in WORKER_ACTIONS]
-    hidden_workers = len(comparison.extra_actions) - len(extras)
+    workers = [r for r in comparison.results if r.planned.action in WORKER_ACTIONS and r.planned.kind == "build"]
+    if workers:
+        made = [r.delta for r in workers if r.matched]
+        late = f", on average {abs(sum(made) / len(made)):.0f}s {'late' if sum(made) > 0 else 'early'}" if made else ""
+        lines.append(f"  Workers: made {len(made)} of the {len(workers)} planned{late}")
+
+    # What came well after the plan ran out is just the rest of the game.
+    end = max((r.planned.time for r in comparison.results), default=0) + MATCH_WINDOW
+    during = [s for s in comparison.extra_actions if s.time <= end]
+    extras = [s for s in during if s.action not in WORKER_ACTIONS]
+    hidden_workers = len(during) - len(extras)
     if extras:
         lines.append("")
         lines.append("Not in the plan (improvised):")

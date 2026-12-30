@@ -23,6 +23,10 @@ from .announce import speak_time
 from .game_client import SC2ClientAPI
 
 
+CROWDED = 5.0  # seconds between cues below which the spoken time is dropped
+STALE = 10.0  # a step this long past is not worth saying (coach started mid-game)
+
+
 @dataclass
 class CueEvent:
     """One thing to say: either the main cue for a step or an early warning."""
@@ -30,6 +34,7 @@ class CueEvent:
     at: float  # game second this fires
     step: BuildStep
     warning: bool = False
+    crowded: bool = False  # another cue is within seconds: keep this one short
 
 
 class CueScheduler:
@@ -54,6 +59,9 @@ class CueScheduler:
                 events.append(CueEvent(step.time - step.warn - self.extra_lead, step, warning=True))
             events.append(CueEvent(step.time - step.lead - self.extra_lead, step, warning=False))
         events.sort(key=lambda e: e.at)
+        for a, b in zip(events, events[1:]):
+            if b.at - a.at < CROWDED:
+                a.crowded = b.crowded = True
         self._pending = events
         self._last_time = -1.0
 
@@ -87,6 +95,7 @@ def run_coach(
     should_stop: Callable[[], bool] = lambda: False,
     status: Callable[[str], None] = print,
     extra_lead: float = 0.0,
+    repeat: bool = False,
 ) -> None:
     """Drive a CueScheduler off `clock` until the build is exhausted.
 
@@ -94,13 +103,16 @@ def run_coach(
     should_stop() lets a host (GUI, signal handler) cancel between polls.
     status() receives non-cue progress lines (waiting, gave up) so a GUI can
     surface them; cues themselves go through the announcer.
+    repeat: stay armed after the last cue, so the next game starts the build
+    over (the scheduler resets itself when the clock jumps back).
     """
     scheduler = CueScheduler(build, extra_lead=extra_lead)
     # Status lines are informational; only actual cues deserve the voice.
     announcer.announce(0, f"Practicing: {build.name} ({len(build.steps)} cues)", spoken="-")
     waited = 0.0
     waiting_said = False
-    while not scheduler.done:
+    finished = False
+    while repeat or not scheduler.done:
         if should_stop():
             return
         now = clock()
@@ -117,6 +129,8 @@ def run_coach(
         waiting_said = False
         for event in scheduler.advance(now):
             step = event.step
+            if step.time < now - STALE:
+                continue
             label = step.spoken_cue if step.count <= 1 else f"{step.count}x {step.spoken_cue}"
             say = step.spoken_cue if step.count <= 1 else f"{step.count} {step.spoken_cue}"
             if event.warning:
@@ -125,8 +139,13 @@ def run_coach(
             else:
                 early = step.time - now > 1.5
                 text = f"{label} at {format_time(step.time)}" if early else label
-                spoken = f"{say}, {speak_time(step.time)}" if early else say
+                spoken = f"{say}, {speak_time(step.time)}" if early and not event.crowded else say
             announcer.announce(now, text, spoken=spoken)
+        if repeat and scheduler.done != finished:
+            finished = scheduler.done
+            if finished:
+                announcer.announce(now, "Build complete. Still armed for your next game.",
+                                   spoken="Build complete")
         sleep(poll_interval)
     announcer.announce(clock() or 0, "Build complete. Good luck out there.")
 

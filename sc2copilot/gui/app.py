@@ -19,6 +19,7 @@ import sys
 import threading
 import time
 import traceback
+import webbrowser
 from pathlib import Path
 
 import tkinter as tk
@@ -73,6 +74,7 @@ class App(tk.Tk):
         self.coach_stop = threading.Event()
         self.coach_thread = None
         self.announcer = None
+        self.optimizer = None  # local page server, started on first use
         self.replay_dirs = find_replay_dirs()
         self.last_reviewed: Path = newest_replay(self.replay_dirs) or Path("")
 
@@ -170,7 +172,10 @@ class App(tk.Tk):
                     self._log(payload[0])
                 elif kind == "status":
                     self.status.config(text=payload[0])
-                elif kind == "coach_done":
+                elif kind == "coach_build":
+                    self._refresh_builds(select=payload[0])
+                    self._start_coach(payload[0])
+                elif kind == "coach_done" and payload[0] is self.coach_stop:
                     self.coach_btn.config(text="Start Coaching")
                 elif kind == "refresh":
                     self._refresh_builds(select=payload[0] if payload else None)
@@ -426,7 +431,7 @@ class App(tk.Tk):
     # ---------- coaching ----------
 
     def _toggle_coach(self) -> None:
-        if self.coach_thread and self.coach_thread.is_alive():
+        if self.coach_thread and self.coach_thread.is_alive() and not self.coach_stop.is_set():
             self.coach_stop.set()
             self.coach_btn.config(text="Start Coaching")
             self._log("Coaching stopped.")
@@ -435,12 +440,17 @@ class App(tk.Tk):
         if not path:
             messagebox.showinfo("No build selected", "Select a build on the left first.")
             return
+        self._start_coach(path)
+
+    def _start_coach(self, path: Path) -> None:
+        """Coach `path`, replacing whatever was being coached."""
         try:
             build = Build.load(path)
         except Exception as exc:
             self._log(f"Could not read build: {exc}")
             return
-        self.coach_stop.clear()
+        self.coach_stop.set()  # ends the previous run, if any
+        self.coach_stop = stop = threading.Event()
         self.coach_btn.config(text="Stop Coaching")
         self._log(f"Coaching armed: '{build.name}'.")
         if SC2ClientAPI(timeout=0.8).poll() is None:
@@ -468,14 +478,15 @@ class App(tk.Tk):
             try:
                 run_coach(
                     build, self.announcer, live_clock(),
-                    should_stop=self.coach_stop.is_set,
+                    should_stop=stop.is_set,
                     status=lambda line: self._post("log", line),
                     extra_lead=extra_lead,
+                    repeat=True,
                 )
             except Exception as exc:
                 self._post("log", f"Coach error: {exc}")
             finally:
-                self._post("coach_done")
+                self._post("coach_done", stop)
 
         self.coach_thread = threading.Thread(target=worker, daemon=True)
         self.coach_thread.start()
@@ -518,21 +529,33 @@ class App(tk.Tk):
         replay, me = newest_replay(self.replay_dirs), load_settings().get("player_name")
 
         def worker():
-            from ..optimizer import open_page
+            from ..optimizer import build_page
+            from ..optimizer.server import OptimizerServer
 
             try:
-                open_page(str(replay) if replay else None, me)
-                self._post("log", "Build optimizer opened in your browser"
-                           + (f", with {replay.name}." if replay else "."))
-            except Exception as exc:
+                note = f", with {replay.name}." if replay else "."
                 try:
-                    open_page()
-                    self._post("log", f"Build optimizer opened without your last game ({exc}).")
-                except Exception as exc2:
-                    self._post("log", f"Couldn't open the build optimizer: {exc2}")
+                    page = build_page(str(replay) if replay else None, me, in_app=True)
+                except Exception as exc:
+                    page, note = build_page(in_app=True), f" without your last game ({exc})."
+                if self.optimizer is None:
+                    self.optimizer = OptimizerServer(self._coach_from_page)
+                self.optimizer.page = page
+                webbrowser.open(self.optimizer.url)
+                self._post("log", "Build optimizer opened in your browser" + note)
+            except Exception as exc:
+                self._post("log", f"Couldn't open the build optimizer: {exc}")
 
         self._log("Opening the build optimizer...")
         threading.Thread(target=worker, daemon=True).start()
+
+    def _coach_from_page(self, build: Build) -> str:
+        """Runs on the page server's thread; the reply is shown on the page."""
+        path = BUILDS_DIR / (self._safe_name(build.name) + ".json")
+        build.save(path)
+        self._post("coach_build", path)
+        return ("Coaching is on. Start a match and the voice follows the game clock."
+                " It stays on for every game until you press Stop Coaching in the app.")
 
     def _review(self, replay: Path) -> None:
         path = self._selected_build_path()

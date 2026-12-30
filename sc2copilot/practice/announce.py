@@ -25,6 +25,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import time
 
 from ..models import format_time
 
@@ -48,6 +49,9 @@ def speak_time(seconds: float) -> str:
     return f"{minutes} {secs:02d}"
 
 
+MAX_WAIT = 6.0  # seconds a cue may wait for the voice before it is skipped
+
+
 def _detect_backend() -> str:
     if sys.platform == "win32" and shutil.which("powershell"):
         return "windows"
@@ -64,7 +68,7 @@ class Announcer:
         A GUI passes its own sink to show cues in-window.
         voice: name (or substring) of an installed system voice to use."""
         self._sink = sink or (lambda line: print(line, flush=True))
-        self._queue: "queue.Queue[str]" = queue.Queue()
+        self._queue: "queue.Queue[tuple]" = queue.Queue()  # (when queued, text)
         self.voice = voice or ""
         self.backend = _detect_backend() if use_tts else "off"
         if self.backend not in ("none", "off"):
@@ -88,10 +92,10 @@ class Announcer:
         Pass spoken="-" to display without speaking (status lines, filenames)."""
         self._sink(f"[{format_time(game_time)}] {text}")
         if self.tts_available and spoken != "-":
-            self._queue.put(humanize(spoken or text))
+            self._queue.put((time.monotonic(), humanize(spoken or text)))
 
     def test_voice(self) -> None:
-        self._queue.put("Voice check. Supply depot at 17 seconds.")
+        self._queue.put((time.monotonic(), "Voice check. Supply depot at 17 seconds."))
 
     def list_voices(self) -> list:
         """Names of installed system voices (Windows only for now)."""
@@ -114,10 +118,24 @@ class Announcer:
 
     # ---------- speech worker ----------
 
+    def _next_utterance(self) -> str:
+        """Everything waiting, as one sentence. Starting the voice costs about a
+        second, so cues that piled up while it was talking are said together,
+        and any that waited too long to be useful are dropped."""
+        waiting = [self._queue.get()]
+        while True:
+            try:
+                waiting.append(self._queue.get_nowait())
+            except queue.Empty:
+                break
+        now = time.monotonic()
+        fresh = [text for at, text in waiting if now - at <= MAX_WAIT]
+        return ", ".join(fresh or [waiting[-1][1]])
+
     def _speech_loop(self) -> None:
         speak = self._make_speaker()
         while True:
-            text = self._queue.get()
+            text = self._next_utterance()
             try:
                 speak(text)
             except Exception:

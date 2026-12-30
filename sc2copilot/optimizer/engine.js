@@ -87,7 +87,7 @@
     const started = {}, done = {}, made = {}, soon = {}, have = {};
     const hatches = [{ larva: R.start.larva, timer: 0, busy: 0, queen: 0 }];
     let idleQueens = 0, rateM = 0, rateG = 0, larvaTotal = R.start.larva;
-    const steps = [], curve = [];
+    const steps = [], curve = [], chores = [];
     const ev = []; // sorted by time, soonest last
 
     const push = (time, kind, x) => {
@@ -122,6 +122,7 @@
       const want = gas + 1e-6 < gasLeft ? Math.min(slots, onGas + mining) : 0;
       if (want !== onGas) {
         if (record && want < onGas && !steps.offGas) steps.offGas = t;
+        if (record && want > onGas + 1) chores.push({ a: 'gas', t, n: want - onGas });
         mining += onGas - want; onGas = want; rates();
       }
     };
@@ -133,7 +134,7 @@
           x.timer = 0;
           if (x.larva < R.larvaMax) { x.larva++; larvaTotal++; larvaTimer(x); }
           break;
-        case 'cast': push(t + R.injectTime, 'inject', x); push(t + R.injectEvery, 'cast', x); break;
+        case 'cast': if (record) chores.push({ a: 'inject', t, n: 1 }); push(t + R.injectTime, 'inject', x); push(t + R.injectEvery, 'cast', x); break;
         case 'inject': x.larva += R.injectLarva; larvaTotal += R.injectLarva; break;
         default: // something finished
           soon[e.k]--; done[e.k] = (done[e.k] || 0) + 1;
@@ -259,7 +260,7 @@
     const score = T - 0.06 * Math.min(drones - goal.drones, 30) + 0.02 * clutter;
     const out = { T, score, list, drones, bases, hatcheries: hatchStarted, supply: used, cap, extractors };
     if (record) {
-      wait(T); curve.push({ t: T, m: min, g: gas, d: drones, u: used, c: cap, l: larvaTotal, r: rateM * 60 }); out.steps = steps; out.curve = curve; out.offGas = steps.offGas || null;
+      wait(T); curve.push({ t: T, m: min, g: gas, d: drones, u: used, c: cap, l: larvaTotal, r: rateM * 60 }); out.steps = steps; out.curve = curve; out.offGas = steps.offGas || null; out.chores = chores.filter((c) => c.t < T - 1);
       out.queens = made.Queen || 0; out.have = have; out.mineralRate = rateM * 60;
     }
     return out;
