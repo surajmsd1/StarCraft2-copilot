@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Zerg build finder</title>
-<meta name="claude:search" content="An interactive StarCraft II Zerg build order optimizer. Pick the units you want, drag a slider for how many drones, and it searches for the fastest build order, with a timed step list, a tradeoff chart, opener and side by side comparisons, enemy attack timings, a 3D map playback and a comparison with a real replay. Dark violet game-tool look. Also known as a build order calculator or build planner.">
+<meta name="claude:search" content="An interactive StarCraft II Zerg build order optimizer. Pick the units you want, drag a slider for how many drones, and it searches for the fastest build order, with a timed step list, a tradeoff chart, opener and side by side comparisons, enemy attack timings, six simulated Terran builds with a rough fight check, a 3D map playback and a comparison with a real replay. Dark violet game-tool look. Also known as a build order calculator or build planner.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@500;600;700&family=Saira:wght@400;500;600&display=swap">
 <style>
@@ -41,6 +41,20 @@ button[aria-pressed=true]{background:var(--min);border-color:var(--min);color:#0
 #openers i{width:12px;height:12px;border-radius:50%}#openers b{grid-column:2;font-size:24px}#openers small{grid-column:2;font:400 14px Saira,sans-serif;color:var(--dim);min-height:18px}
 #openers button[aria-pressed=true]{background:var(--bg);color:var(--ink);border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
 #verdict span{display:inline-block;margin:0 18px 0 6px}
+#fullbar{position:relative;height:44px}#fullbar button{position:absolute;top:0;height:44px;min-height:44px;padding:0;border:0;border-radius:0;background:linear-gradient(var(--min),var(--min)) top/100% 6px no-repeat;color:var(--min);font:500 15px Saira,sans-serif;white-space:nowrap;padding-top:8px}
+@media(max-width:560px){#fullbar span{display:none}#fullbar button{font-size:13px}}
+h3{font:600 20px 'Saira Condensed',sans-serif;margin:22px 0 8px}
+#foes{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}#foes button{display:grid;align-content:space-between;text-align:left;padding:10px 12px;line-height:1.2;white-space:normal}#foes b{font-size:24px;color:var(--min)}#foes .no{opacity:.4}
+#foes button[aria-pressed=true]{background:var(--bg);color:var(--ink);border-color:var(--min);box-shadow:inset 0 0 0 1px var(--min)}
+#scout{margin:18px 0 0;padding:14px 16px;background:var(--pit);border-radius:8px}#signs .s1{background:var(--min);color:var(--pit)}#signs .s2{text-decoration:line-through;color:var(--dim)}
+#foe{margin-top:26px}.war{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:36px}.war section>h3:first-child{margin-top:0}
+#foenotes dt{color:var(--dim);font-size:15px;margin-top:12px}#foenotes dd{margin:2px 0 0}
+#foesteps,#holds{list-style:none;margin:0;padding:0}#foesteps li{display:grid;grid-template-columns:34px 1fr auto;gap:10px;padding:5px 0;border-bottom:1px solid var(--line);color:var(--dim)}#foesteps .past{color:var(--ink)}#foesteps b{text-align:right}#foesteps i{font-style:normal;font-variant-numeric:tabular-nums}
+#holds li{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:8px 0;border-bottom:1px solid var(--line)}#holds button{flex:none}
+#arena{display:block;width:100%;height:230px;background:var(--pit);border-radius:8px;margin:0 0 10px}#frace{display:block;width:100%;height:220px;margin:8px 0;cursor:crosshair;touch-action:pan-y}.none #frace{display:none}
+.dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin:0 6px 0 8px}.good{color:var(--gas)}.bad{color:var(--warn)}.mid{color:var(--gold)}
+@media(max-width:1000px){#foes{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:820px){.war{grid-template-columns:minmax(0,1fr)}}@media(max-width:560px){#foes{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#sight{width:100%;height:44px;accent-color:var(--min);margin:0}
 #attack{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 20px;align-items:center;margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
 select,#hit{height:44px;font:500 16px Saira,sans-serif;background:var(--pit);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:0 10px;max-width:100%}#hit{width:76px;text-align:center}
 select:focus-visible{outline:2px solid var(--min);outline-offset:2px}a{color:var(--min)}[hidden]{display:none!important}
@@ -93,7 +107,7 @@ progress{width:100%;height:6px;accent-color:var(--gas)}
 </div>
 
 <div class="band creep">
-  <div class="top">
+  <div class="top" id="graph">
     <div>
       <div id="goal" style="font-size:20px"></div>
       <div class="big" id="time">–</div>
@@ -109,6 +123,8 @@ progress{width:100%;height:6px;accent-color:var(--gas)}
       <svg id="chart" role="img" aria-label="For each drone count, when the fastest build starts each thing and when it is all ready"></svg>
       <div class="axis"><label for="drones">Drones you want when the army is ready: <b id="dn" style="color:var(--ink)"></b></label><span>More drones</span></div>
       <input type="range" id="drones" min="10" max="50" step="1">
+      <div id="fullbar" aria-label="Where your bases are full"></div>
+      <p id="full" style="max-width:none;margin:8px 0 0"></p>
       <progress id="busy" max="1" value="0" aria-label="Search progress"></progress>
     </div>
   </div>
@@ -153,20 +169,59 @@ progress{width:100%;height:6px;accent-color:var(--gas)}
   </div>
 </div>
 
+<div class="band" id="terran">
+  <h2>Against Terran</h2>
+  <p class="dim" style="max-width:none">Six common Terran builds, each played out second by second. Pick one to see when it lands, what it brings and whether your build holds it.</p>
+  <div id="foes"></div>
+  <div id="scout">
+    <div class="axis"><label for="sight">Not sure which one? What did you scout at <b id="sightt" style="color:var(--ink)"></b></label><button id="forget">Clear</button></div>
+    <input type="range" id="sight" min="100" max="260" step="5">
+    <div class="row" id="signs"></div>
+    <p id="fits" style="max-width:none;margin:10px 0 0"></p>
+  </div>
+  <div id="foe" hidden>
+    <div class="war">
+      <section>
+        <h2 id="foename"></h2>
+        <p id="foesay"></p>
+        <dl id="foenotes"></dl>
+        <h3>Their build order</h3>
+        <ol id="foesteps"></ol>
+      </section>
+      <section>
+        <h3>Does your build hold it?</h3>
+        <p id="fverdict"></p>
+        <canvas id="arena" role="img" aria-label="The fight seen from above"></canvas>
+        <div class="row"><button id="fightgo">Watch the fight</button><span class="dim small"><i class="dot" style="background:var(--hot)"></i>You <i class="dot" style="background:var(--min)"></i>Terran. White ring means flying.</span></div>
+        <h3>Armies that hold it</h3>
+        <ul id="holds"></ul>
+        <h3>You and them over time</h3>
+        <div class="row" id="fmetrics"></div>
+        <svg id="frace" role="img" aria-label="Your build and the Terran build over time"></svg>
+        <p id="fsay"></p>
+      </section>
+    </div>
+  </div>
+</div>
+
 <div class="band pit" id="mine"></div>
 
 <div class="band small dim">
   <p><b>How it works.</b> The page simulates Zerg production (mining, larva, injects, supply, tech) and tries tens of thousands of build orders per drone count. The result is the fastest it found, not a proof that nothing is faster. When two builds finish within a second of each other, it shows the one with more drones. Openers are searched separately, so each line is the best version of that opener.</p>
   <p>Mining speed was measured from replays: about 56 minerals a minute per drone, and 163 gas a minute per full extractor. Starting drones, Drone, Overlord, Queen, Zergling, Roach, Ravager, Hatchery, Lair and Spire numbers, and speed for zerglings, roaches and hydras, were checked against patch 5.0.17 games. The other units and upgrades use standard values I could not check against a replay.</p>
-  <p>It assumes perfect injects, no scouting, no creep tumors and no losses. Real games will be a few seconds slower.</p>
+  <p>It assumes perfect injects, no scouting, no creep tumors and no losses. Real games are slower, and the gap grows the more drones you go for.</p>
+  <p><b>Terran.</b> Building times and mining were measured from eight Terran players on patch 5.0.15, whose values 5.0.17 went back to. The builds are played without a mistake; those players had about a fifth fewer SCVs by 5:00. Unit times, travel times and all fight numbers are standard values or estimates. The fight is rough: both sides walk in and shoot the nearest target, with no retreating, spells, transfuse or drops in two places. The advice on spotting and answering a build is general advice, not something this page measured.</p>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script id="engine">/*ENGINE*/</script>
+<script>/*TERRAN*/</script>
+<script>/*FIGHT*/</script>
 <script>
 const GAME = /*GAME*/null;
 const IN_APP = /*IN_APP*/false;
 const BAKED = /*BAKED*/{};
+const HOLDS = /*HOLDS*/{};
 </script>
 <script>/*APP*/</script>
 </body>

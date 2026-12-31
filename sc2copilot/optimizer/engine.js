@@ -66,11 +66,13 @@
     Melee1: { m: 100, g: 100, t: 114.3, from: 'research', at: 'EvolutionChamber', req: ['EvolutionChamber'] },
     Missile1: { m: 100, g: 100, t: 114.3, from: 'research', at: 'EvolutionChamber', req: ['EvolutionChamber'], ok: 1 },
     Burrow: { m: 100, g: 100, t: 71.4, from: 'hatch', req: ['SpawningPool'] },
+    SpineCrawler: { m: 100, t: 35.7, from: 'drone', walk: 4, req: ['SpawningPool'] },
+    SporeCrawler: { m: 75, t: 21.4, from: 'drone', walk: 2, req: ['SpawningPool'] },
   };
   const UPGRADES = ['ZerglingSpeed', 'BanelingSpeed', 'RoachSpeed', 'HydraSpeed', 'Melee1', 'Missile1', 'Burrow'];
   const TRICK = 'ExtractorTrick';
   const UNITS = ['Zergling', 'Baneling', 'Roach', 'Ravager', 'Hydralisk', 'Lurker', 'Mutalisk', 'Corruptor',
-    'BroodLord', 'Infestor', 'SwarmHost', 'Viper', 'Ultralisk', 'Queen'];
+    'BroodLord', 'Infestor', 'SwarmHost', 'Viper', 'Ultralisk', 'Queen', 'SpineCrawler', 'SporeCrawler'];
   const TECH = new Set(['SpawningPool', 'RoachWarren', 'BanelingNest', 'HydraliskDen', 'LurkerDen', 'Spire',
     'InfestationPit', 'UltraliskCavern', 'Lair', 'Hive', 'GreaterSpire', 'EvolutionChamber', ...UPGRADES]);
   const MAX_T = 1500;

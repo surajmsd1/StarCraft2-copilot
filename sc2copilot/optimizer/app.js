@@ -1,5 +1,5 @@
 {
-const E = SC2Engine, { D, TRICK } = E;
+const E = SC2Engine, { D, TRICK } = E, X = SC2Terran, F = SC2Fight, SEEDS = {};
 const $ = (id) => document.getElementById(id);
 const clock = (t) => { t = Math.round(t); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
@@ -65,6 +65,7 @@ function search() {
     load(BAKED[k].best, plans); for (const f in fams) load(BAKED[k][f], fams[f]);
     finish(k); render(); return;
   }
+  for (const [n, list] of SEEDS[k] || []) { take(plans, n, list); take(fams[E.opener(list)], n, list); } // solved ahead of time
   const mine = plans, size = E.UNITS.reduce((a, u) => a + (state.units[u] || 0), 0), evals = size > 20 ? 14000 : 24000;
   const near = [...Array(HI - LO + 1).keys()].map((i) => i + LO).sort((a, b) => Math.abs(a - state.drones) - Math.abs(b - state.drones));
   const some = near.filter((n) => (HI - n) % 4 === 0);
@@ -121,6 +122,7 @@ const lines = () => LINES.concat(E.UPGRADES.filter((u) => state.units[u]).map((u
 function firstTimes(p) { const o = {}; for (const s of p.steps) if (!(s.a in o)) o[s.a] = s.t; return o; }
 function nth(p, a, i) { const m = p.times || (p.times = {}); const l = m[a] || (m[a] = p.steps.filter((s) => s.a === a).map((s) => s.t)); return l[i]; }
 const shownPlans = () => state.opener === 'best' ? plans : fams[state.opener];
+const BASES = [[1, 16, 22], [2, 32, 44], [3, 48, 66]]; // bases, drones on minerals only, drones with both gases
 let hover = null, scale = null;
 function drawChart() {
   const svg = $('chart'), W = svg.clientWidth || 600, H = svg.clientHeight || 440, B = 30, set = shownPlans(), ns = Object.keys(plans).map(Number).sort((a, b) => a - b);
@@ -134,6 +136,7 @@ function drawChart() {
   const step = top > 420 ? 120 : top > 200 ? 60 : 30;
   let s = `<clipPath id="plot"><rect x="0" y="0" width="${W}" height="${H - B + 2}"/></clipPath>`;
   for (let t = 0; t < top; t += step) s += `<line x1="0" x2="${W}" y1="${y(t)}" y2="${y(t)}" stroke="#ffffff1f"/>`;
+  for (const [k, a, b] of BASES) s += `<rect x="${x(a)}" y="0" width="${x(b) - x(a)}" height="${H - B}" fill="#6cc9f2" opacity=".07"/>`;
   s += '<g clip-path="url(#plot)">';
   if (state.hit) s += `<rect x="0" y="0" width="${W}" height="${Math.max(0, y(state.hit))}" fill="#ff6f7d" opacity=".13"/><line x1="0" x2="${W}" y1="${y(state.hit)}" y2="${y(state.hit)}" stroke="var(--warn)" stroke-width="3" stroke-dasharray="10 6"/>`;
   const dots = [], n0 = hover == null ? state.drones : hover, add = (t, name, c) => { if (t != null) dots.push({ t, name, c }); };
@@ -150,9 +153,21 @@ function drawChart() {
   dots.sort((p, q) => p.t - q.t); let last = H - B + 14;
   for (const d of dots) { if (y(d.t) < 0) continue; const ly = Math.min(y(d.t) + 5, last - 20); last = ly; s += `<circle cx="${gx}" cy="${y(d.t)}" r="6" fill="${d.c}" stroke="#331a38" stroke-width="2"/>` + text(gx + (right ? 13 : -13), ly, `${d.name} ${clock(d.t)}`, d.c, right ? 'start' : 'end', 16, 600); }
   if (state.hold && key(state.hold.units) === key(state.units)) s += `<circle cx="${x(state.hold.n)}" cy="${y(state.hold.T)}" r="9" fill="none" stroke="#fff" stroke-width="3"/>` + text(x(state.hold.n), y(state.hold.T) - 16, 'Held', '#fff', state.hold.n < 14 ? 'start' : 'middle', 14, 600);
-  for (let n = LO; n <= HI; n += W < 420 ? 14 : 7) if (Math.abs(n - n0) > 2) s += `<text x="${Math.max(10, Math.min(W - 10, x(n)))}" y="${H - 8}" text-anchor="middle" fill="#c3a9c4" font-size="14">${n}</text>`;
+  for (const n of [LO, ...BASES.flatMap((q) => [q[1], q[2]])]) if (Math.abs(n - n0) > (W < 420 ? 4 : 2)) s += `<text x="${Math.max(10, Math.min(W - 10, x(n)))}" y="${H - 8}" text-anchor="middle" fill="#c3a9c4" font-size="14">${n}</text>`;
   s += `<text x="${Math.max(10, Math.min(W - 10, gx))}" y="${H - 7}" text-anchor="middle" fill="#fff" font-size="17" font-weight="600">${n0}</text>`;
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.innerHTML = s;
+}
+// under the graph: where each base is full, from minerals only to minerals and both gases
+$('fullbar').innerHTML = BASES.map(([k, a, b]) => `<button data-a="${a}" data-b="${b}" style="left:calc(8px + (100% - 16px) * ${(a - LO) / (HI - LO)});width:calc((100% - 16px) * ${(b - a) / (HI - LO)})" title="${a} drones fill the minerals of ${k} base${k > 1 ? 's' : ''}. ${b} also fill both gases of each.">${k} base${k > 1 ? 's' : ''}<span> full</span></button>`).join('');
+$('fullbar').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; state.drones = state.drones === +b.dataset.a ? +b.dataset.b : +b.dataset.a; state.t = 0; save(); render(); });
+function drawFull() {
+  if (!plan) { $('full').innerHTML = ''; return; }
+  const k = plan.bases, g = plan.offGas ? 0 : plan.extractors, full = 16 * k + 3 * g, room = full - state.drones, set = shownPlans();
+  const what = `${k} finished base${k > 1 ? 's' : ''}${g ? ` and ${g} gas${g > 1 ? 'es' : ''}` : plan.extractors ? ' and drones back off gas' : ' and no gas'}`;
+  let s = `<b>${room > 1 ? `Room for ${room} more drones.` : room >= -1 ? 'Full. A good place to stop.' : `${-room} more drones than fit.`}</b> This build ends with ${what}, which is full at ${full}${room < -1 ? `. The extra ones mine about a third as much, so ${Math.ceil(-room / 3) <= 2 * k - g ? `put them on ${Math.ceil(-room / 3)} ${g ? 'more ' : ''}gas${Math.ceil(-room / 3) > 1 ? 'es' : ''} or ` : ''}get another base` : ''}.`;
+  const next = BASES.flatMap(([q, a, b]) => [[a, `minerals of ${q} base${q > 1 ? 's' : ''} full`], [b, `${q} base${q > 1 ? 's' : ''} full with both gases${q > 1 ? ' each' : ''}`]]).find((q) => q[0] > state.drones);
+  if (next && set[next[0]]) s += ` <span class="dim">Next stop is ${next[0]} drones (${next[1]}): ${Math.max(0, Math.round(set[next[0]].T - plan.T))} seconds later.</span>`;
+  $('full').innerHTML = s;
 }
 const droneAt = (e) => { const b = $('chart').getBoundingClientRect(); return Math.round(LO + Math.max(0, Math.min(1, (e.clientX - b.left - 8) / (b.width - 16))) * (HI - LO)); };
 const pickDrones = (e) => { hover = null; state.drones = droneAt(e); state.t = 0; save(); render(); };
@@ -162,8 +177,8 @@ $('chart').addEventListener('pointerleave', () => { hover = null; drawChart(); }
 function drawLegend() {
   const items = state.tab === 'when' ? lines().map((l) => [l[2], l[2] + ' started', `var(${l[3]})`, l[4]]) : E.OPENERS.map((f) => [f, OPENER[f][0], OPENER[f][1]]);
   $('legend').innerHTML = (state.tab === 'when' ? '<span class="key"><i style="background:var(--hot);height:6px"></i>Army and drones all ready</span>' : '') + items.map(([id, name, c, dash]) => `<button data-off="${id}" aria-pressed="${!state.off[id]}"><i style="background:${dash ? `repeating-linear-gradient(90deg,${c} 0 6px,transparent 6px 10px)` : c}"></i>${name}</button>`).join('');
-  $('how').textContent = state.tab === 'when' ? 'Every drone count is its own build. Go straight up from it: each dot is the game clock when that build starts something. Lower is earlier. Click a name to hide its line.'
-    : 'The best version of each opener, by when your army and drones are all ready. Lower is better. Where two lines touch, either opener is fine.';
+  $('how').textContent = (done < total ? 'Still searching, so the lines will keep moving. ' : '') + (state.tab === 'when' ? 'Every drone count is its own build. Go straight up from it: each dot is the game clock when that build starts something. Lower is earlier. Click a name to hide its line.'
+    : 'The best version of each opener, by when your army and drones are all ready. Lower is better. Where two lines touch, either opener is fine.');
   $('t-when').setAttribute('aria-pressed', state.tab === 'when'); $('t-openers').setAttribute('aria-pressed', state.tab === 'openers');
 }
 $('legend').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; const k = b.dataset.off; state.off[k] = !state.off[k]; drawLegend(); drawChart(); });
@@ -183,6 +198,86 @@ function drawOpeners() {
 }
 $('openers').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; state.opener = b.dataset.o; state.t = 0; render(); });
 
+// ---------- Terran ----------
+const played = {}; const foePlay = (b) => played[b.id] || (played[b.id] = X.play(b));
+const foeNow = () => { const v = $('threat').value.split('|'); return v[0] === 'Terran' ? X.BUILDS[+v[1]] : null; };
+const TN = { CommandCenter: 'Command Center', SiegeTank: 'Siege Tank', EngineeringBay: 'Engineering Bay', FusionCore: 'Fusion Core', Depot: 'Supply Depot', Stim: 'Stimpack', Cloak: 'Cloaking Field', TechLab: 'Tech Lab', Orbital: 'Orbital Command' };
+const tn = (a) => { const m = a.split(':'); return (TN[m[0]] || m[0]) + (m[1] ? ` for the ${TN[m[1]] || m[1]}` : ''); };
+const tArmy = (o) => Object.entries(o).map(([u, n]) => `${n} ${n === 1 ? tn(u) : tn(u) + 's'}`).join(', ') || 'nothing';
+
+// what your build has finished by a moment, including queens made for their eggs
+function myArmy(p, t) {
+  const o = {}; for (const s of p.steps) if (s.t + (D[s.a] ? D[s.a].t : 0) <= t + .01 && (F.U[s.a] || isUp(s.a))) { o[s.a] = (o[s.a] || 0) + (D[s.a].n || 1); const from = D[s.a].from; if (o[from]) o[from]--; }
+  for (const u in o) if (!o[u]) delete o[u]; return o;
+}
+$('foes').innerHTML = X.BUILDS.map((b, i) => `<button data-i="${i}"><span>${b.name}</span><b>${clock(foePlay(b).lands)}</b></button>`).join('');
+const pickFoe = (i) => { $('threat').value = $('threat').value === 'Terran|' + i ? '' : 'Terran|' + i; $('threat').dispatchEvent(new Event('change')); };
+$('foes').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { state.ft = null; pickFoe(+b.dataset.i); } });
+
+// scouting: which builds still fit what was seen by a time. Real players are slower than the simulation, so be generous.
+const SIGHT = { t: 170, seen: {} };
+const SIGNS = [['CommandCenter', 2], ['CommandCenter', 3], ['Barracks', 2], ['Refinery', 2], ['Factory', 1], ['Starport', 1], ['Reactor:Barracks', 1], ['Reactor:Factory', 1], ['TechLab:Starport', 1], ['Armory', 1], ['FusionCore', 1]];
+const signName = ([a, n]) => a === 'CommandCenter' ? `${n === 2 ? 'Second' : 'Third'} base` : n > 1 ? `Second ${a === 'Refinery' ? 'gas' : tn(a).toLowerCase()}` : tn(a);
+const signAt = (b, [a, n]) => { const s = foePlay(b).steps.filter((q) => q.a === a)[n - 1 - (a === 'CommandCenter' ? 1 : 0)]; return s ? s.t : Infinity; };
+const fits = (b) => SIGNS.every((g, i) => { const v = SIGHT.seen[i], t = signAt(b, g); return !v || (v === 1 ? t <= SIGHT.t + 25 : t >= SIGHT.t - 25); });
+function drawScout() {
+  $('sight').value = SIGHT.t; $('sightt').textContent = clock(SIGHT.t);
+  const left = X.BUILDS.filter(fits);
+  $('signs').innerHTML = SIGNS.map((g, i) => { const v = SIGHT.seen[i], by = X.BUILDS.filter((b) => signAt(b, g) <= SIGHT.t).length; return !v && !by ? '' : `<button data-g="${i}" class="s${v || 0}" aria-label="${signName(g)}: ${v === 1 ? 'seen' : v === 2 ? 'not there' : 'not checked'}">${v === 1 ? 'Seen: ' : v === 2 ? 'Not there: ' : ''}${signName(g)}</button>`; }).join('');
+  const any = Object.values(SIGHT.seen).some(Boolean);
+  // the sign that splits what is left most evenly is the best thing to look at next
+  let ask = null, bestSplit = 0; if (left.length > 1) SIGNS.forEach((g, i) => { if (SIGHT.seen[i]) return; const k = left.filter((b) => signAt(b, g) <= SIGHT.t).length, q = Math.min(k, left.length - k); if (q > bestSplit) { bestSplit = q; ask = g; } });
+  $('fits').innerHTML = (!any ? 'Tap what you saw. Tap again if you looked and it was not there. ' : left.length ? `<b>Fits:</b> ${left.map((b) => `${b.name} (lands about ${clock(foePlay(b).lands)})`).join(', ')}. ` : '<b>None of these six builds fits.</b> Be ready for anything and scout again. ') + (ask ? `Most useful thing to check at ${clock(SIGHT.t)}: <b>${signName(ask).toLowerCase()}</b>.` : any && left.length > 1 ? 'They still look the same at this time. Look again later.' : '');
+  [...$('foes').children].forEach((b, i) => { b.classList.toggle('no', any && !fits(X.BUILDS[i])); b.setAttribute('aria-pressed', foeNow() === X.BUILDS[i]); });
+}
+$('sight').addEventListener('input', (e) => { SIGHT.t = +e.target.value; drawScout(); });
+$('signs').addEventListener('click', (e) => { const g = e.target.dataset.g; if (g == null) return; SIGHT.seen[g] = ((SIGHT.seen[g] || 0) + 1) % 3; drawScout(); });
+$('forget').onclick = () => { SIGHT.seen = {}; drawScout(); };
+
+const FM = { d: ['Workers', (b, t) => point(b, t).d, (p, t) => point(p, t).d], r: ['Income a minute', (b, t) => point(b, t).r, (p, t) => point(p, t).r],
+  a: ['Army value', (b, t) => b.steps.reduce((s, q) => s + (X.FIGHTERS.includes(q.a) && q.done <= t ? X.T[q.a].m + (X.T[q.a].g || 0) : 0), 0), (p, t) => Object.entries(myArmy(p, t)).reduce((s, [u, n]) => s + (F.U[u] ? F.U[u].v * n : 0), 0)] };
+$('fmetrics').innerHTML = Object.keys(FM).map((m) => `<button data-m="${m}">${FM[m][0]}</button>`).join(''); state.fm = 'd';
+$('fmetrics').addEventListener('click', (e) => { if (e.target.dataset.m) { state.fm = e.target.dataset.m; drawFoe(); } });
+const fend = () => foePlay(foeNow()).lands + 30;
+const fpick = (e) => { const b = $('frace').getBoundingClientRect(); state.ft = Math.max(0, Math.min(fend(), (e.clientX - b.left - 4) / (b.width - 44) * fend())); drawFoe(); };
+$('frace').addEventListener('pointerdown', fpick); $('frace').addEventListener('pointermove', (e) => { if (e.buttons) fpick(e); });
+
+const memo = {}; let battle = null, bt = 0, fighting = 0;
+function drawFoe() {
+  drawScout(); const b = foeNow(); $('foe').hidden = !b; if (!b) { battle = null; return; }
+  const p = foePlay(b), t = state.ft == null ? p.lands : state.ft;
+  $('foename').textContent = b.name;
+  $('foesay').innerHTML = `<b>Lands about ${clock(p.lands)}</b> with ${tArmy(p.party)}${p.partyUps.Stim ? ', with stimpack' : ''}${p.partyUps.Cloak ? ', cloaked' : ''}.`;
+  $('foenotes').innerHTML = `<dt>How to spot it</dt><dd>${b.tell}</dd><dt>What to do</dt><dd>${b.beat}</dd><dt>If it does not kill you</dt><dd>${b.next}</dd><dt>How sure is this</dt><dd>${b.check} <a href="${b.src}" target="_blank" rel="noopener">Source</a></dd>`;
+  let last = null; $('foesteps').innerHTML = p.steps.filter((s) => !s.auto && s.t < p.lands).reduce((o, s) => { if (last && last.a === s.a && s.t - last.t < 12) last.n++; else o.push(last = { ...s, n: 1 }); return o; }, []).map((s) => `<li class="${s.t <= t ? 'past' : ''}"><b>${s.u}</b><span>${s.n > 1 ? s.n + ' ' : ''}${tn(s.a)}</span><i>${clock(s.t)}</i></li>`).join('');
+  [...$('fmetrics').children].forEach((x) => x.setAttribute('aria-pressed', x.dataset.m === state.fm));
+  const m = FM[state.fm]; $('frace').parentNode.classList.toggle('none', !plan);
+  if (plan) {
+    twoLines($('frace'), fend(), t, [[(q) => m[1](p, q), fend(), 'var(--min)'], [(q) => m[2](plan, q), plan.T, 'var(--hot)']], p.lands);
+    const dw = point(plan, t).d - point(p, t).d; $('fsay').innerHTML = `${t > plan.T + 1 ? `Your build ends at ${clock(plan.T)} with ${point(plan, t).d} drones. At ${clock(t)}` : `At ${clock(t)} you have ${point(plan, t).d} drones and`} Terran has ${point(p, t).d} SCVs${Math.abs(dw) > 1 && t <= plan.T + 1 ? `, ${Math.abs(dw)} ${dw > 0 ? 'fewer' : 'more'}` : ''}, plus the extra income from MULEs. Terran has ${tArmy(p.army(t))}.`;
+    const mine = myArmy(plan, p.lands), k = b.id + key(mine), units = Object.keys(mine).some((u) => F.U[u]);
+    const r = memo[k] || (memo[k] = { o: F.odds(mine, p.party, p.partyUps), f: F.fight(mine, p.party, { ups: p.partyUps, seed: 11, record: true }) });
+    if (battle !== r.f) { battle = r.f; bt = 0; fighting = 0; }
+    const w = r.o.wins / r.o.n, late = plan.T > p.lands + 1;
+    $('fverdict').innerHTML = (!units ? '<b class="bad">You have no army finished when it lands.</b>' : w === 1 && r.o.share >= .5 ? `<b class="good">Your ${armyText(mine)} should hold</b>, with about ${Math.round(r.o.share * 100)}% of your army left.` : w >= .5 ? `<b class="mid">Close.</b> Your ${armyText(mine)} win${w < 1 ? ' most of the time' : ''}, but only about ${Math.round(r.o.share * 100)}% survives.` : `<b class="bad">Your ${armyText(mine)} would lose.</b> About ${Math.round(r.o.foe * 100)}% of the attack survives.${p.partyUps.Cloak && !mine.SporeCrawler ? ' You have nothing that can see cloaked banshees.' : ''}`) + (late ? ` This build finishes ${Math.round(plan.T - p.lands)} seconds after the attack lands.` : p.lands - plan.T > 20 ? ` It is finished ${Math.round(p.lands - plan.T)} seconds before the attack, so you can go for more drones or more army.` : '') + (units && mine.Zergling && (p.party.Hellion || p.party.Reaper) ? ' <span class="dim">In a real game hellions and reapers run away while shooting, so trust zerglings less than this.</span>' : '');
+    drawFight();
+  } else $('fverdict').textContent = 'Pick units at the top to see how your build does.';
+  $('holds').innerHTML = (HOLDS[b.id] || []).map((h, i) => h ? `<li><div><b>${armyText(h.units)}</b><br><span class="dim">up to ${h.n}${h.n >= HI ? ' or more' : ''} drones, ready ${clock(h.T)}</span></div><button data-h="${i}">Show build</button></li>` : '').join('');
+}
+$('holds').addEventListener('click', (e) => { const i = e.target.dataset.h; if (i == null) return; const h = HOLDS[foeNow().id][i], k = key(h.units);
+  (SEEDS[k] = SEEDS[k] || []).push([h.n, unpack(h.list)]); state.opener = 'best'; state.drones = h.n; state.t = 0; setGoal({ ...h.units }); save(); render(); $('graph').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); });
+
+// the fight, seen from above
+function drawFight() {
+  const c = $('arena'), W = c.clientWidth || 600, H = c.clientHeight || 240, q = Math.min(2, devicePixelRatio || 1); if (c.width !== W * q) { c.width = W * q; c.height = H * q; }
+  const g = c.getContext('2d'); g.setTransform(q, 0, 0, q, 0, 0); g.clearRect(0, 0, W, H); if (!battle || !battle.frames.length) return;
+  const fr = battle.frames[Math.min(battle.frames.length - 1, Math.floor(bt / .16))], z = Math.min(W / 30, H / 15);
+  battle.units.forEach(([u, side, r, air], i) => { const o = fr[i]; if (!o) return; const x = W / 2 + o[0] * z, y = H / 2 + o[1] * z, R = Math.max(3, r * z);
+    g.beginPath(); g.arc(x, y, R, 0, 7); g.fillStyle = side ? '#6cc9f2' : '#ff8d3f'; g.globalAlpha = .25; g.fill(); g.beginPath(); g.moveTo(x, y); g.arc(x, y, R, -Math.PI / 2, -Math.PI / 2 + o[2] * 6.2832); g.globalAlpha = 1; g.fill(); if (air) { g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.beginPath(); g.arc(x, y, R + 2, 0, 7); g.stroke(); } });
+  $('fightgo').textContent = fighting ? 'Stop' : bt > 0 && bt >= battle.time ? 'Watch again' : 'Watch the fight';
+}
+$('fightgo').onclick = () => { if (fighting) { fighting = 0; drawFight(); return; } if (!battle) return; if (bt >= battle.time) bt = 0; let was = performance.now(); const me = fighting = was; const go = (now) => { if (fighting !== me) return; bt += (now - was) / 1000; was = now; if (bt >= battle.time) { bt = battle.time; fighting = 0; } drawFight(); if (fighting) requestAnimationFrame(go); }; requestAnimationFrame(go); };
+
 // ---------- an attack to be ready for ----------
 const bakedT = (k, n) => BAKED[k] ? E.simulate(unpack(BAKED[k].best[n]), { units: Object.fromEntries(k.split(',').map((q) => [q.replace(/\d+$/, ''), +q.match(/\d+$/)[0]])), drones: n }, true).T : 0;
 const ST = 'https://lotv.spawningtool.com/build/', foe = GAME && GAME.players.find((p) => p !== me);
@@ -190,11 +285,7 @@ const THREATS = { Zerg: [
   ['12 zerglings, rushed', bakedT('Zergling12', 14) + 40, 'Fastest possible with 14 drones, from this page, plus about 40 seconds to cross the map.'],
   ['4 roaches, rushed', bakedT('Roach4', 14) + 50, 'Fastest possible with 14 drones, from this page, plus about 50 seconds to cross the map.'],
   ['8 roaches, rushed', bakedT('Roach8', 16) + 50, 'Fastest possible with 16 drones, from this page, plus about 50 seconds to cross the map.']],
-Terran: [
-  ['First reaper', 150, 'Published builds start it around 1:26 to 1:31. Build time and the run across are my estimate.', ST + '135796/'],
-  ['Hellion run-by', 240, 'Four hellions looking to run past you into the drones, around 4:00 to 4:30.', ST + '58271/'],
-  ['2-1-1 medivac drop', 290, 'Two medivacs of stimmed marines, around 4:50 to 5:15.', ST + '87412/'],
-  ['Cloaked banshees', 300, 'Cloak can be done by about 5:00. You need spores or an overseer, not only army.', 'https://quizlet.com/360351940/starcraft-2-timings-study-guide-for-zerg-flash-cards/']],
+Terran: X.BUILDS.map((b) => [b.name, foePlay(b).lands, b.check, b.src]),
 Protoss: [
   ['First oracle', 240, 'Started around 3:08 in published builds. Build time and flight are my estimate. Queens and spores stop it.', ST + '121574/'],
   ['Glaive adepts', 300, 'Glaives around 4:00, then waves of adepts from about 4:20 to 4:40.', ST + '69408/'],
@@ -216,7 +307,7 @@ function drawHit() {
       if (most !== state.drones || state.opener !== 'best') go = most;
     }
   }
-  if (th) s += `<br><span class="dim small">${esc(th[2])}${th[3] ? ` <a href="${th[3]}" target="_blank" rel="noopener">Source</a>, a community guide from an older patch. Change the time to match what you see.` : ''}</span>`;
+  if (th) s += `<br><span class="dim small">${esc(th[2])}${th[3] ? ` <a href="${th[3]}" target="_blank" rel="noopener">Source</a>${v.startsWith('Protoss') ? ', a community guide from an older patch' : ''}. Change the time to match what you see.` : ''}</span>`;
   $('hitsay').innerHTML = s; $('hitgo').hidden = go == null; $('hitgo').textContent = `Show the ${go}-drone build`; $('hitgo').onclick = () => { state.drones = go; state.opener = 'best'; state.t = 0; save(); render(); };
 }
 
@@ -248,18 +339,23 @@ function insight() {
   else if (newMax[0]) out.push(`This build is never behind on drones, and leads by up to ${newMax[0]} at ${clock(newMax[1])}.`); else if (heldMax[0]) out.push(`The held build is never behind on drones, and leads by up to ${heldMax[0]} at ${clock(heldMax[1])}.`); else out.push('They have the same number of drones the whole way.');
   return out.join(' ');
 }
+// two values against the game clock, with both read out at time `at`
+function twoLines(svg, end, at, rows, mark) {
+  const W = svg.clientWidth || 600, H = 220, X = (t) => 4 + t / end * (W - 44), ts = []; for (let t = 0; t < end; t += 2) ts.push(t); ts.push(end);
+  const hi = Math.max(1, ...rows.flatMap(([f, T]) => ts.filter((t) => t <= T + .01).map(f))) * 1.1, Y = (v) => H - 26 - v / hi * (H - 40);
+  let s = ''; for (let t = 0; t <= end; t += end > 240 ? 60 : 30) s += `<line x1="${X(t)}" x2="${X(t)}" y1="0" y2="${H - 24}" stroke="#ffffff1c"/><text x="${Math.max(14, X(t))}" y="${H - 6}" text-anchor="middle" font-size="13" fill="#c3a9c4">${clock(t)}</text>`;
+  if (mark) s += `<line x1="${X(mark)}" x2="${X(mark)}" y1="0" y2="${H - 24}" stroke="var(--warn)" stroke-width="3" stroke-dasharray="8 5"/>`;
+  for (const [f, T, c] of rows) s += `<path d="${ts.filter((t) => t <= T + .01).map((t, i) => (i ? 'L' : 'M') + X(t).toFixed(1) + ' ' + Y(f(t)).toFixed(1)).join('')}" fill="none" stroke="${c}" stroke-width="4"/>`;
+  const t = Math.min(at, end), v = rows.map(([f, T]) => f(Math.min(t, T))), left = X(t) > W - 110, y = v.map((q) => Y(q) + 5); if (Math.abs(y[0] - y[1]) < 19) { if (v[1] >= v[0]) y[1] = y[0] - 19; else y[0] = y[1] - 19; }
+  s += `<line x1="${X(t)}" x2="${X(t)}" y1="0" y2="${H - 24}" stroke="#fff" stroke-dasharray="3 4"/>`;
+  rows.forEach(([, , c], i) => { s += `<circle cx="${X(t)}" cy="${Y(v[i])}" r="6" fill="${c}"/><text x="${X(t) + (left ? -12 : 12)}" y="${Math.max(16, y[i])}" text-anchor="${left ? 'end' : 'start'}" font-size="18" font-weight="600" fill="${c}" stroke="#1b0f1e" stroke-width="5" paint-order="stroke">${Math.round(v[i])}</text>`; });
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.innerHTML = s;
+}
 function drawRace() {
   $('versus').hidden = state.mode !== 'vs' || !A; if ($('versus').hidden) return;
   [...$('metrics').children].forEach((b) => b.setAttribute('aria-pressed', b.dataset.m === state.metric));
   $('insight').innerHTML = insight(); $('nameA').textContent = 'Held: ' + state.hold.name; $('nameZ').textContent = `Shown: ${armyText(state.units)}, ${state.drones} drones, ${OPENER[E.opener(plan.list)][0].toLowerCase()}`;
-  const svg = $('race'), W = svg.clientWidth || 600, H = 220, f = METRIC[state.metric][1], end = Math.max(A.T, Z.T), X = (t) => 4 + t / end * (W - 44), ts = []; for (let t = 0; t < end; t += 2) ts.push(t); ts.push(end);
-  const hi = Math.max(1, ...ts.map((t) => Math.max(f(A, t), f(Z, t)))) * 1.1, Y = (v) => H - 26 - v / hi * (H - 40), P = (p) => ts.filter((t) => t <= p.T + .01).map((t, i) => (i ? 'L' : 'M') + X(t).toFixed(1) + ' ' + Y(f(p, t)).toFixed(1)).join('');
-  let s = ''; for (let t = 0; t <= end; t += end > 240 ? 60 : 30) s += `<line x1="${X(t)}" x2="${X(t)}" y1="0" y2="${H - 24}" stroke="#ffffff1c"/><text x="${Math.max(12, X(t))}" y="${H - 6}" text-anchor="middle" font-size="13" fill="#c3a9c4">${clock(t)}</text>`;
-  s += `<path d="${P(A)}" fill="none" stroke="var(--held)" stroke-width="4"/><path d="${P(Z)}" fill="none" stroke="var(--hot)" stroke-width="4"/>`;
-  const t = Math.min(state.t, end), va = f(A, Math.min(t, A.T)), vz = f(Z, Math.min(t, Z.T)), left = X(t) > W - 110; let ya = Y(va) + 5, yz = Y(vz) + 5; if (Math.abs(ya - yz) < 19) { if (vz >= va) yz = ya - 19; else ya = yz - 19; }
-  s += `<line x1="${X(t)}" x2="${X(t)}" y1="0" y2="${H - 24}" stroke="#fff" stroke-dasharray="3 4"/>`;
-  for (const [v, yy, c] of [[va, ya, 'var(--held)'], [vz, yz, 'var(--hot)']]) s += `<circle cx="${X(t)}" cy="${Y(v)}" r="6" fill="${c}"/><text x="${X(t) + (left ? -12 : 12)}" y="${Math.max(16, yy)}" text-anchor="${left ? 'end' : 'start'}" font-size="18" font-weight="600" fill="${c}" stroke="#1b0f1e" stroke-width="5" paint-order="stroke">${v}</text>`;
-  svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.innerHTML = s;
+  const f = METRIC[state.metric][1]; twoLines($('race'), Math.max(A.T, Z.T), state.t, [[(t) => f(A, t), A.T, 'var(--held)'], [(t) => f(Z, t), Z.T, 'var(--hot)']]);
 }
 $('race').addEventListener('pointerdown', (e) => { const b = $('race').getBoundingClientRect(); state.t = (e.clientX - b.left - 4) / (b.width - 44) * Math.max(A.T, Z.T); tick(); });
 $('race').addEventListener('pointermove', (e) => { if (!e.buttons || !A) return; const b = $('race').getBoundingClientRect(); state.t = (e.clientX - b.left - 4) / (b.width - 44) * Math.max(A.T, Z.T); tick(); });
@@ -538,14 +634,14 @@ function render() {
   $('goal').textContent = key(state.units) ? goalText() : 'Pick at least one unit above.';
   $('time').textContent = plan ? clock(plan.T) : '–';
   $('plan').innerHTML = plan ? describe(plan) : key(state.units) ? 'Searching…' : '';
-  drawLegend(); drawChart(); drawOpeners(); drawHit();
+  drawLegend(); drawChart(); drawFull(); drawOpeners(); drawHit(); drawFoe();
   $('coach').disabled = !plan; $('hold').disabled = !plan && !state.hold; $('hold').textContent = state.hold ? 'Stop comparing' : 'Hold this build to compare';
   if (plan !== shown || !state.hold) { if (plan !== shown) pair(); $('heldsay').innerHTML = A && state.hold ? `<span class="dim small">Held: ${esc(state.hold.name)}.</span><br>${insight()} <span class="dim small">Watch both on the map below.</span>` : ''; }
   if (plan !== shown) { shown = plan; say(''); $('trick').hidden = !(plan && plan.steps.some((s) => s.a === TRICK)); drawSteps(); drawMine(); if (plan && state.t === 0 && !state.playing) state.t = plan.T; loadMap(); }
   tick();
 }
 $('patch').textContent = E.RULES.patch;
-let rs; addEventListener('resize', () => { clearTimeout(rs); rs = setTimeout(() => { drawChart(); drawMine(); drawRace(); }, 120); });
+let rs; addEventListener('resize', () => { clearTimeout(rs); rs = setTimeout(() => { drawChart(); drawMine(); drawRace(); drawFoe(); }, 120); });
 search();
 if (document.fonts) document.fonts.ready.then(() => { loadMap(); tick(); });
 }

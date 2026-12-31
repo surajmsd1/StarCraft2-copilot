@@ -41,6 +41,9 @@ def build_page(replay: Optional[str] = None, me: Optional[str] = None, in_app: b
         "/*GAME*/null": game.replace("</", "<\\/"),
         "/*IN_APP*/false": "true" if in_app else "false",
         "/*BAKED*/{}": (HERE / "baked.json").read_text(encoding="utf-8"),
+        "/*TERRAN*/": (HERE / "terran.js").read_text(encoding="utf-8"),
+        "/*FIGHT*/": (HERE / "fight.js").read_text(encoding="utf-8"),
+        "/*HOLDS*/{}": (HERE / "terran.json").read_text(encoding="utf-8"),
         "/*APP*/": (HERE / "app.js").read_text(encoding="utf-8"),
     }
     for mark, text in parts.items():

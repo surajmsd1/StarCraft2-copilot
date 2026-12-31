@@ -113,3 +113,48 @@ def test_solved_examples_match_the_current_rules():
         for part, time, opener in parts:
             assert time and time >= best - 3, (goal, part)
             assert part == "best" or part == opener, (goal, part, opener)
+
+
+def run_terran(body: str):
+    parts = "".join(f"const {n}=require({json.dumps(str(HERE / f))});" for n, f in
+                    (("X", "terran.js"), ("F", "fight.js"), ("H", "terran.json")))
+    return run_js("return (()=>{" + parts + body + "})()")
+
+
+@node
+@pytest.mark.parametrize("build,step,nth,published", [
+    ("banshee", "CommandCenter", 1, 157), ("banshee", "Starport", 0, 178), ("banshee", "Cloak", 0, 238),
+    ("bc", "FusionCore", 0, 208), ("bc", "Battlecruiser", 0, 255), ("hellbat", "Armory", 0, 216),
+    ("drop", "Stim", 0, 182), ("drop", "Medivac", 0, 250),
+])
+def test_terran_builds_match_published_timings(build, step, nth, published):
+    t = run_terran(f"const b=X.BUILDS.find(b=>b.id==='{build}');"
+                   f"return X.play(b).steps.filter(s=>s.a==='{step}')[{nth}].t")
+    assert abs(t - published) <= 20
+
+
+@node
+def test_terran_builds_finish_their_order_and_stay_in_supply():
+    r = run_terran("return X.BUILDS.map(b=>{const p=X.play(b);return [b.id,p.stuck||null,Object.keys(p.party).length,"
+                   "p.curve.every(c=>c.u<=c.c&&c.m>-1&&c.g>-1)]})")
+    for name, stuck, party, legal in r:
+        assert stuck is None and party and legal, name
+
+
+@node
+def test_fights_come_out_the_way_players_know():
+    r = run_terran("const w=(z,t,u)=>F.odds(z,t,u).wins;return ["
+                   "w({Roach:8},{Marine:8}),w({Zergling:12},{Hellbat:4}),w({Queen:4},{Battlecruiser:1}),"
+                   "w({Roach:20},{Banshee:1}),w({Queen:8},{Banshee:1},{Cloak:1}),w({Queen:8,SporeCrawler:1},{Banshee:1},{Cloak:1})]")
+    assert r == [7, 0, 7, 0, 0, 7]
+
+
+@node
+def test_every_suggested_army_holds_and_is_ready_in_time():
+    r = run_terran("const L=['Drone','Overlord','Hatchery','Extractor',E.TRICK,'Queen',...Object.keys(E.D).filter(k=>!['Drone','Overlord','Hatchery','Extractor','Queen'].includes(k))];"
+                   "return X.BUILDS.flatMap(b=>{const p=X.play(b);return b.hold.map((u,i)=>{const h=H[b.id][i];"
+                   "const s=E.simulate([...h.list].map(c=>L[c.charCodeAt(0)-65]),{units:h.units,drones:h.n});const o=F.odds(h.units,p.party,p.partyUps);"
+                   "return [b.id,JSON.stringify(u)===JSON.stringify(h.units),s.T<=p.lands+.01,o.wins===o.n&&o.share>=.5]})})")
+    assert len(r) >= 12
+    for row in r:
+        assert all(row[1:]), row
