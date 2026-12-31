@@ -66,3 +66,50 @@ def test_town_hall_sits_beside_its_minerals():
     fields = [(20, 40 + 2 * i) for i in range(8)]
     ((x, y),) = _bases(fields, [(27, 33), (27, 60)])
     assert x > 22 and 40 <= y <= 54
+
+
+@node
+def test_ling_speed_is_a_goal_and_brings_its_own_gas():
+    r = run_js("const r=E.optimize({units:{Zergling:12,ZerglingSpeed:1},drones:16},{evals:6000});"
+               "return {T:r.T,steps:r.steps.map(s=>[s.a,s.t]),have:r.have}")
+    starts = dict((a, t) for a, t in reversed(r["steps"]))
+    assert r["have"]["Zergling"] == 12 and r["have"]["ZerglingSpeed"] == 1
+    assert "Extractor" in starts
+    assert r["T"] >= starts["ZerglingSpeed"] + 78.6 - 0.01
+
+
+@node
+def test_one_building_researches_one_upgrade_at_a_time():
+    r = run_js("return E.simulate(['EvolutionChamber'],{units:{Melee1:1,Missile1:1},drones:12},true).steps"
+               ".filter(s=>/1$/.test(s.a)).map(s=>s.t)")
+    assert abs(r[1] - r[0]) >= 114.2
+
+
+@node
+def test_pointless_steps_are_removed():
+    # a Queen started at the very end can not make 12 zerglings any sooner
+    r = run_js("const g={units:{Zergling:12},drones:12};const l=['SpawningPool','Drone','Drone','Overlord',"
+               "...Array(6).fill('Zergling'),'Queen'];const p=E.prune(l,g);"
+               "return [p.includes('Queen'),E.simulate(l,g).T,E.simulate(p,g).T]")
+    assert r[0] is False and r[2] <= r[1] + 0.02
+
+
+@node
+@pytest.mark.parametrize("opener", ["one", "pool", "hatch", "hatch2"])
+def test_search_can_be_held_to_one_opener(opener):
+    got = run_js(f"const r=E.optimize({{units:{{Zergling:12}},drones:24}},{{evals:3000,opener:'{opener}'}});return E.opener(r.list)")
+    assert got == opener
+
+
+@node
+def test_solved_examples_match_the_current_rules():
+    r = run_js("const b=require(" + json.dumps(str(HERE / "baked.json")) + ");"
+               "const L=['Drone','Overlord','Hatchery','Extractor',E.TRICK,'Queen',...Object.keys(E.D).filter(k=>!['Drone','Overlord','Hatchery','Extractor','Queen'].includes(k))];"
+               "const o={};for(const k in b){const units={};k.split(',').forEach(q=>{const m=q.match(/(.*?)(\\d+)$/);units[m[1]]=+m[2]});"
+               "o[k]=['best',...E.OPENERS].map(p=>{const r=E.simulate([...b[k][p][24]].map(c=>L[c.charCodeAt(0)-65]),{units,drones:24});return [p,r.T,E.opener(r.list)]})}return o")
+    assert "Zergling12,ZerglingSpeed1" in r
+    for goal, parts in r.items():
+        best = parts[0][1]
+        for part, time, opener in parts:
+            assert time and time >= best - 3, (goal, part)
+            assert part == "best" or part == opener, (goal, part, opener)

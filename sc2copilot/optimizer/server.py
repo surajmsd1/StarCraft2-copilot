@@ -18,13 +18,19 @@ LEAD = 5.0  # one lead for every step: these builds are dense and order matters
 MAX_BODY = 200_000
 
 # engine name -> name used in replay build orders, where they differ
-REPLAY_NAMES = {"LurkerDen": "LurkerDenMP"}
+REPLAY_NAMES = {
+    "LurkerDen": "LurkerDenMP", "ZerglingSpeed": "Metabolic Boost", "RoachSpeed": "Glial Reconstitution",
+    "HydraSpeed": "Muscular Augments", "BanelingSpeed": "Centrifugal Hooks",
+    "Missile1": "Zerg Missile Weapons Level 1", "Melee1": "Zerg Melee Weapons Level 1",
+}
 # what the voice says, where the split-up name is not enough; (one, several)
 SPOKEN = {
     "Hatchery": ("Hatchery", "Hatcheries"), "SwarmHost": ("Swarm Host", "Swarm Hosts"),
     "ExtractorTrick": ("Extractor trick", "Extractor tricks"),
     "SpawningPool": ("Pool", "Pools"), "LurkerDen": ("Lurker Den", "Lurker Dens"),
     "Roach": ("Roach", "Roaches"),
+    "ZerglingSpeed": ("Ling speed", ""), "BanelingSpeed": ("Baneling speed", ""), "RoachSpeed": ("Roach speed", ""),
+    "HydraSpeed": ("Hydra speed", ""), "Missile1": ("Plus one missile", ""), "Melee1": ("Plus one melee", ""),
 }
 # cue-only steps: chores, and morphs that replay build orders do not list
 CHORES = {"gas": "Drones to gas", "off": "Drones off gas", "inject": "Inject"}

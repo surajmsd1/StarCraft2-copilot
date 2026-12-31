@@ -110,3 +110,9 @@ def test_page_server_round_trip():
         assert len(got) == 1
     finally:
         server.close()
+
+
+def test_upgrades_are_spoken_and_reviewed_by_their_replay_name():
+    build = plan_to_build({"name": "x", "steps": [{"a": "ZerglingSpeed", "t": 67, "u": 15, "n": 1}]})
+    assert build.steps[0].action == "Metabolic Boost"
+    assert build.steps[0].spoken_cue == "Ling speed"

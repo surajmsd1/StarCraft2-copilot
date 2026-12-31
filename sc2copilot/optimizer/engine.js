@@ -56,12 +56,23 @@
     Lair: { m: 150, g: 100, t: 57.1, from: 'hatch', req: ['SpawningPool'], ok: 1 },
     Hive: { m: 200, g: 150, t: 71.4, from: 'hatch', req: ['Lair', 'InfestationPit'] },
     GreaterSpire: { m: 100, g: 150, t: 71.4, from: 'tech', req: ['Spire', 'Hive'] },
+    EvolutionChamber: { m: 75, t: 25, from: 'drone', walk: 2, ok: 1 },
+
+    // Upgrades. `at` is the building that is busy meanwhile.
+    ZerglingSpeed: { m: 100, g: 100, t: 78.6, from: 'research', at: 'SpawningPool', req: ['SpawningPool'], ok: 1 },
+    BanelingSpeed: { m: 100, g: 100, t: 78.6, from: 'research', at: 'BanelingNest', req: ['BanelingNest', 'Lair'] },
+    RoachSpeed: { m: 100, g: 100, t: 78.6, from: 'research', at: 'RoachWarren', req: ['RoachWarren', 'Lair'], ok: 1 },
+    HydraSpeed: { m: 100, g: 100, t: 64.3, from: 'research', at: 'HydraliskDen', req: ['HydraliskDen'], ok: 1 },
+    Melee1: { m: 100, g: 100, t: 114.3, from: 'research', at: 'EvolutionChamber', req: ['EvolutionChamber'] },
+    Missile1: { m: 100, g: 100, t: 114.3, from: 'research', at: 'EvolutionChamber', req: ['EvolutionChamber'], ok: 1 },
+    Burrow: { m: 100, g: 100, t: 71.4, from: 'hatch', req: ['SpawningPool'] },
   };
+  const UPGRADES = ['ZerglingSpeed', 'BanelingSpeed', 'RoachSpeed', 'HydraSpeed', 'Melee1', 'Missile1', 'Burrow'];
   const TRICK = 'ExtractorTrick';
   const UNITS = ['Zergling', 'Baneling', 'Roach', 'Ravager', 'Hydralisk', 'Lurker', 'Mutalisk', 'Corruptor',
     'BroodLord', 'Infestor', 'SwarmHost', 'Viper', 'Ultralisk', 'Queen'];
   const TECH = new Set(['SpawningPool', 'RoachWarren', 'BanelingNest', 'HydraliskDen', 'LurkerDen', 'Spire',
-    'InfestationPit', 'UltraliskCavern', 'Lair', 'Hive', 'GreaterSpire']);
+    'InfestationPit', 'UltraliskCavern', 'Lair', 'Hive', 'GreaterSpire', 'EvolutionChamber', ...UPGRADES]);
   const MAX_T = 1500;
 
   /** Goal units plus everything they morph from, as production counts. */
@@ -72,7 +83,7 @@
       need[u] = (need[u] || 0) + k;
       if (D[d.from]) add(d.from, k);
     };
-    for (const u in goal.units) if (goal.units[u] > 0) add(u, goal.units[u]);
+    for (const u in goal.units) if (goal.units[u] > 0) add(u, UPGRADES.includes(u) ? 1 : goal.units[u]);
     if (need.Zergling) need.Zergling = Math.ceil(need.Zergling / 2); // made in pairs
     return need;
   }
@@ -86,6 +97,7 @@
     let extractors = 0, extractorsDone = 0, broken = false;
     const started = {}, done = {}, made = {}, soon = {}, have = {};
     const hatches = [{ larva: R.start.larva, timer: 0, busy: 0, queen: 0 }];
+    const lab = {}; // building -> when its current research ends
     let idleQueens = 0, rateM = 0, rateG = 0, larvaTotal = R.start.larva;
     const steps = [], curve = [], chores = [];
     const ev = []; // sorted by time, soonest last
@@ -200,6 +212,7 @@
           free = !!h;
         } else if (d.from === 'drone') free = mining + onGas > 0;
         else if (D[d.from]) free = have[d.from] > 0;
+        else if (d.at) free = !(lab[d.at] > t + 1e-9);
         if (free && d.req) for (const q of d.req) if (!done[q]) { free = false; break; }
         if (free && d.s && a !== TRICK && used + d.s > cap) free = false;
         if (free && a === 'Extractor' && extractors >= 2 * bases) free = false;
@@ -220,6 +233,7 @@
               started[a] = (started[a] || 0) + 1; soon[a] = (soon[a] || 0) + 1; made[a] = (made[a] || 0) + 1;
               if (d.s) used += d.s;
               if (d.from === 'hatch') h.busy = t + d.t;
+              if (d.at) lab[d.at] = t + d.t;
               if (d.from === 'drone') {
                 drones--; used--; min -= d.walk * R.mine;
                 if (mining > 0) mining--; else onGas--;
@@ -321,7 +335,39 @@
     return out;
   }
 
-  /** opts: evals (budget), seed, warm (genomes to start from) */
+  // ---------- openers ----------
+  const OPENERS = ['one', 'pool', 'hatch', 'hatch2'];
+  /** Which opener a list of actions is: what comes first, the pool or expanding. */
+  function opener(list) {
+    const pool = list.indexOf('SpawningPool'); let before = 0, all = 0;
+    list.forEach((a, i) => { if (a === 'Hatchery') { all++; if (pool < 0 || i < pool) before++; } });
+    return !all ? 'one' : !before ? 'pool' : before === 1 ? 'hatch' : 'hatch2';
+  }
+  /** Rewrite a list so it starts with the given opener. */
+  function coerce(list, want, rand) {
+    const pick = (n) => Math.floor(rand() * n), extra = Math.max(1, list.filter((a) => a === 'Hatchery').length);
+    const out = list.filter((a) => a !== 'Hatchery' && a !== 'SpawningPool');
+    const pool = 1 + pick(8), first = want === 'one' ? [] : want === 'pool' ? [] : want === 'hatch' ? ['Hatchery'] : ['Hatchery', 'Hatchery'];
+    let at = pool; for (const h of first) { out.splice(at, 0, h); at += 1 + pick(5); }
+    out.splice(at, 0, 'SpawningPool');
+    if (want === 'pool' || want === 'hatch') for (let k = first.length; k < extra; k++) { at += 1 + pick(6); out.splice(at, 0, 'Hatchery'); }
+    return out;
+  }
+
+  /** Take out every step that does not make the goal any sooner (a Queen that hatches too late, say). */
+  function prune(list, goal) {
+    let cur = simulate(list, goal);
+    const keep = opener(cur.list), need = goal.need || production(goal);
+    for (let i = cur.list.length - 1; i >= 0; i--) {
+      const a = cur.list[i];
+      if (a === 'Drone' || need[a] || !['Queen', 'Hatchery', 'Overlord', 'Extractor', TRICK].includes(a)) continue;
+      const r = simulate(cur.list.filter((_, k) => k !== i), goal);
+      if (r.T <= cur.T + 0.01 && r.list.length < cur.list.length && (a !== 'Hatchery' || opener(r.list) === keep)) cur = r;
+    }
+    return cur.list;
+  }
+
+  /** opts: evals (budget), seed, warm (genomes to start from), opener (only consider this one) */
   function optimize(goal, opts = {}) {
     goal = { units: { ...goal.units }, drones: goal.drones | 0 };
     goal.need = production(goal);
@@ -329,8 +375,10 @@
     const econ = ['Drone', 'Drone', 'Drone', 'Drone', 'Overlord', 'Overlord', TRICK, 'Hatchery', 'Queen'];
     if (Object.keys(goal.need).some((u) => D[u].g || (D[u].req || []).some((q) => q !== 'SpawningPool')))
       econ.push('Extractor', 'Extractor');
-    const pool = (opts.warm || []).concat(seeds(goal, rand, Math.round(budget * 0.12)))
-      .map((g) => simulate(g, goal)).filter((r) => r.T < Infinity).sort((a, b) => a.score - b.score);
+    const only = opts.opener, fits = (r) => r.T < Infinity && (!only || opener(r.list) === only);
+    let first = (opts.warm || []).concat(seeds(goal, rand, Math.round(budget * 0.12)));
+    if (only) first = first.concat(first.slice(0, 400).map((g) => coerce(g, only, rand)));
+    const pool = first.map((g) => simulate(g, goal)).filter(fits).sort((a, b) => a.score - b.score);
     if (!pool.length) return null;
     let best = pool[0];
     // distinct starting points, so different base counts all get a real chance
@@ -346,6 +394,7 @@
         let g = mutate(cur.list, rand, econ);
         if (rand() < 0.3) g = mutate(g, rand, econ);
         const r = simulate(g, goal);
+        if (only && !fits(r)) continue;
         if (r.score <= cur.score || rand() < Math.exp((cur.score - r.score) / temp)) {
           cur = r; if (r.score < top.score) top = r;
         }
@@ -357,12 +406,12 @@
     if (tops[0].score < best.score) best = tops[0];
     const last = run(best, Math.round(budget * 0.43), 2.5);
     if (last.score < best.score) best = last;
-    const full = simulate(best.list, goal, true);
+    const full = simulate(prune(best.list, goal), goal, true);
     full.goal = { units: goal.units, drones: goal.drones };
     return full;
   }
 
-  const api = { RULES, D, UNITS, TECH, TRICK, production, simulate, optimize };
+  const api = { RULES, D, UNITS, UPGRADES, OPENERS, TECH, TRICK, production, simulate, opener, prune, optimize };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.SC2Engine = api;
 })(typeof self !== 'undefined' ? self : globalThis);

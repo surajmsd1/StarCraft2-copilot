@@ -30,6 +30,13 @@ STRUCTURES = {
     "Hatchery", "Extractor", "SpawningPool", "RoachWarren", "BanelingNest", "HydraliskDen", "Spire",
     "InfestationPit", "UltraliskCavern", "LurkerDenMP", "EvolutionChamber", "SpineCrawler", "SporeCrawler",
 }
+# tracker name (lower case) -> (engine action, research seconds)
+UPGRADES = {
+    "zerglingmovementspeed": ("ZerglingSpeed", 78.6), "glialreconstitution": ("RoachSpeed", 78.6),
+    "evolvemuscularaugments": ("HydraSpeed", 64.3), "centrificalhooks": ("BanelingSpeed", 78.6),
+    "zergmissileweaponslevel1": ("Missile1", 114.3), "zergmeleeweaponslevel1": ("Melee1", 114.3),
+    "burrow": ("Burrow", 71.4),
+}
 RENAME = {"LurkerDenMP": "LurkerDen"}
 NOT_ARMY = {"Drone", "Overlord", "Overseer", "Larva", "Egg", "Broodling", "Changeling"}
 TOWNHALLS = {"Hatchery", "Nexus", "CommandCenter"}
@@ -96,6 +103,10 @@ def _zerg(tracker, player) -> dict:
             finished.append([t, site["a"]])
         elif kind == "UnitTypeChangeEvent" and _owner(e.unit) == pid and e.unit_type_name in MORPHS:
             name, build = MORPHS[e.unit_type_name]
+            started.append({"t": round(t - build, 1), "a": name})
+            finished.append([t, name])
+        elif kind == "UpgradeCompleteEvent" and e.pid == pid and e.upgrade_type_name.lower() in UPGRADES:
+            name, build = UPGRADES[e.upgrade_type_name.lower()]
             started.append({"t": round(t - build, 1), "a": name})
             finished.append([t, name])
         elif kind == "UnitDiedEvent" and e.unit is not None:
