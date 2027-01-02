@@ -18,12 +18,12 @@ Three ways to put information in front of a player:
 |---|---|---|---|
 | In-game (custom maps, triggers, mods) | **No** — arcade/custom only | High inside the sandbox | Rejected: the whole point is ladder practice |
 | Memory reading / injection overlays | Bannable (Warden) | Total | Rejected: account risk, breaks every patch |
-| External app + passive data sources | **Yes** | Full (our code, our data) | **Chosen** |
+| External app + passive data sources | Works there; Blizzard approves no outside tool | Full (our code, our data) | **Chosen** |
 
-"Passive data sources" means two things only:
+"Passive data sources" started as two things:
 
 1. **Replay files** — complete ground truth, available seconds after each game.
-2. **SC2 Client API** — the game client serves a read-only HTTP API on `127.0.0.1:6119` while running (`/ui` → active screens, `/game` → players, `isReplay`, `displayTime`). It exists for stream overlays; established tools have polled it for years. `displayTime` matches the in-game clock, so cues survive pauses and slow loads. No injection, no automation, no memory access — nothing a ranked ToS cares about.
+2. **SC2 Client API** — the game client serves a read-only HTTP API on `127.0.0.1:6119` while running (`/ui` → active screens, `/game` → players, `isReplay`, `displayTime`). It exists for stream overlays; established tools have polled it for years. `displayTime` matches the in-game clock, so cues survive pauses and slow loads. No injection, no automation, no memory access. Live hints add a third source, the screen (Decision 3).
 
 This is the same category of tool as existing accepted software (Spawning Tool Build Advisor, SC2ReplayStats uploader), so we're not pioneering legally grey ground — we're rebuilding it under our own control, which was the stated goal.
 

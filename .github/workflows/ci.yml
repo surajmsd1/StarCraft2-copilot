@@ -29,13 +29,15 @@ jobs:
       - run: pip install -e .[dev]
       - run: pytest -q -rs
       - name: Start the app the way a player does
+        timeout-minutes: 5
         shell: pwsh
         run: |
           Copy-Item -Recurse . $env:RUNNER_TEMP\player -Exclude .git
           Set-Location $env:RUNNER_TEMP\player
-          cmd /c "SC2Copilot.bat < nul"
+          Start-Process cmd -ArgumentList "/c", "SC2Copilot.bat > start.log 2>&1" -WindowStyle Hidden  # not waited for: the app stays open
           $file = "$env:USERPROFILE\SC2Copilot\running.json"
-          for ($i = 0; $i -lt 60 -and -not (Test-Path $file); $i++) { Start-Sleep 1 }
+          for ($i = 0; $i -lt 150 -and -not (Test-Path $file); $i++) { Start-Sleep 1 }
+          Get-Content start.log
           if (-not (Test-Path $file)) { Get-Content "$env:USERPROFILE\SC2Copilot\error.log" -ErrorAction SilentlyContinue; throw "The app did not start" }
           Start-Sleep 3
           $url = (Get-Content $file | ConvertFrom-Json).url
