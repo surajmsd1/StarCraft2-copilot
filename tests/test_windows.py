@@ -20,27 +20,29 @@ def test_reads_the_numbers_from_a_window_called_starcraft():
     root = tk.Tk()
     try:
         root.title("StarCraft II")
-        root.overrideredirect(False)
-        picture = tk.PhotoImage(file=str(DATA / "game_1600x900.png"))
-        wide, high = root.winfo_screenwidth(), root.winfo_screenheight()
+        root.maxsize(3000, 3000)
+        picture = tk.PhotoImage(master=root, file=str(DATA / "game_1600x900.png"))
         tk.Label(root, image=picture, bd=0, highlightthickness=0).pack()
-        root.geometry("1600x900+0+0")
         root.attributes("-topmost", True)
-        root.update()
-        root.focus_force()
-        for _ in range(20):
-            root.update()
-            time.sleep(0.1)
+
+        def show(x, y):
+            root.geometry(f"1600x900+{x}+{y}")
+            root.focus_force()
+            for _ in range(15):
+                root.update()
+                time.sleep(0.1)
+
+        # the test machine's screen is small: slide the corner being read into view
+        show(min(0, root.winfo_screenwidth() - 1640), 0)
         box = screen.window()
         if box is None and "front" in screen.problem:
             pytest.skip("this machine does not let a test window come to the front")
-        assert box is not None, screen.problem
-        if wide < 1600 or high < 900:
-            pytest.skip(f"screen is only {wide} by {high}")
+        assert box is not None and box[2:] == (1600, 900), (box, screen.problem)
         shot = screen.numbers()
         assert shot, screen.problem
         r = DigitReader().read(*shot)
         assert (r.minerals, r.gas, r.used, r.cap) == (457, 88, 23, 30)
+        show(0, min(0, root.winfo_screenheight() - 980))
         assert [place(s) for s in red_spots(screen.minimap())] == ["top left"]
     finally:
         root.destroy()
