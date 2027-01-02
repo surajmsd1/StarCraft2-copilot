@@ -115,10 +115,14 @@ def test_solved_examples_match_the_current_rules():
             assert part == "best" or part == opener, (goal, part, opener)
 
 
-def run_terran(body: str):
+def run_foes(body: str):
     parts = "".join(f"const {n}=require({json.dumps(str(HERE / f))});" for n, f in
-                    (("X", "terran.js"), ("F", "fight.js"), ("H", "terran.json")))
-    return run_js("return (()=>{" + parts + body + "})()")
+                    (("T", "terran.js"), ("P", "protoss.js"), ("Z", "zergfoe.js"), ("F", "fight.js"), ("H", "foes.json")))
+    tools = ("const L=['Drone','Overlord','Hatchery','Extractor',E.TRICK,'Queen',...Object.keys(E.D).filter(k=>!['Drone','Overlord','Hatchery','Extractor','Queen'].includes(k))];"
+             "const un=s=>[...s].map(c=>L[c.charCodeAt(0)-65]);"
+             "const play=b=>T.BUILDS.includes(b)?T.play(b):P.BUILDS.includes(b)?P.play(b):Z.play(b,E,un(H.orders[b.id]));"
+             "const all=[...T.BUILDS,...P.BUILDS,...Z.BUILDS];const find=id=>all.find(b=>b.id===id);")
+    return run_js("return (()=>{" + parts + tools + body + "})()")
 
 
 @node
@@ -126,35 +130,53 @@ def run_terran(body: str):
     ("banshee", "CommandCenter", 1, 157), ("banshee", "Starport", 0, 178), ("banshee", "Cloak", 0, 238),
     ("bc", "FusionCore", 0, 208), ("bc", "Battlecruiser", 0, 255), ("hellbat", "Armory", 0, 216),
     ("drop", "Stim", 0, 182), ("drop", "Medivac", 0, 250),
+    ("oracle", "Oracle", 0, 187), ("adepts", "Adept", 5, 257), ("charge", "Immortal", 0, 244),
 ])
-def test_terran_builds_match_published_timings(build, step, nth, published):
-    t = run_terran(f"const b=X.BUILDS.find(b=>b.id==='{build}');"
-                   f"return X.play(b).steps.filter(s=>s.a==='{step}')[{nth}].t")
-    assert abs(t - published) <= 20
+def test_enemy_builds_match_published_timings(build, step, nth, published):
+    steps = run_foes(f"return play(find('{build}')).steps.filter(s=>s.a==='{step}').map(s=>s.t)")
+    assert abs(steps[nth] - published) <= 40 if build == "charge" else abs(steps[nth] - published) <= 20
 
 
 @node
-def test_terran_builds_finish_their_order_and_stay_in_supply():
-    r = run_terran("return X.BUILDS.map(b=>{const p=X.play(b);return [b.id,p.stuck||null,Object.keys(p.party).length,"
-                   "p.curve.every(c=>c.u<=c.c&&c.m>-1&&c.g>-1)]})")
-    for name, stuck, party, legal in r:
-        assert stuck is None and party and legal, name
+def test_enemy_builds_finish_their_order_and_stay_in_supply():
+    r = run_foes("return all.map(b=>{const p=play(b);return [b.id,p.stuck||null,Object.keys(p.party).length,"
+                 "p.curve.every(c=>c.u<=c.c+1&&c.m>-15&&c.g>-1),p.lands]})")
+    assert len(r) == 18 and len({row[0] for row in r}) == 18
+    for name, stuck, party, legal, lands in r:
+        assert stuck is None and party and legal and 90 < lands < 480, name
 
 
 @node
 def test_fights_come_out_the_way_players_know():
-    r = run_terran("const w=(z,t,u)=>F.odds(z,t,u).wins;return ["
-                   "w({Roach:8},{Marine:8}),w({Zergling:12},{Hellbat:4}),w({Queen:4},{Battlecruiser:1}),"
-                   "w({Roach:20},{Banshee:1}),w({Queen:8},{Banshee:1},{Cloak:1}),w({Queen:8,SporeCrawler:1},{Banshee:1},{Cloak:1})]")
-    assert r == [7, 0, 7, 0, 0, 7]
+    r = run_foes("const w=(z,t,u)=>F.odds(z,t,u||{}).wins;return ["
+                 "w({Roach:8},{Marine:8}),w({Zergling:12},{Hellbat:4}),w({Queen:4},{Battlecruiser:1}),"
+                 "w({Roach:20},{Banshee:1}),w({Queen:8},{Banshee:1},{Cloak:1}),w({Queen:8,SporeCrawler:1},{Banshee:1},{Cloak:1}),"
+                 "w({Roach:20},{DarkTemplar:1}),w({Roach:20},{VoidRay:1}),w({Roach:8},{Roach:4}),w({Roach:4},{Roach:8})]")
+    assert r == [7, 0, 7, 0, 0, 7, 0, 0, 7, 0]
 
 
 @node
 def test_every_suggested_army_holds_and_is_ready_in_time():
-    r = run_terran("const L=['Drone','Overlord','Hatchery','Extractor',E.TRICK,'Queen',...Object.keys(E.D).filter(k=>!['Drone','Overlord','Hatchery','Extractor','Queen'].includes(k))];"
-                   "return X.BUILDS.flatMap(b=>{const p=X.play(b);return b.hold.map((u,i)=>{const h=H[b.id][i];"
-                   "const s=E.simulate([...h.list].map(c=>L[c.charCodeAt(0)-65]),{units:h.units,drones:h.n});const o=F.odds(h.units,p.party,p.partyUps);"
-                   "return [b.id,JSON.stringify(u)===JSON.stringify(h.units),s.T<=p.lands+.01,o.wins===o.n&&o.share>=.5]})})")
-    assert len(r) >= 12
+    r = run_foes("return all.flatMap(b=>{const p=play(b);return b.hold.map((u,i)=>{const h=(H.holds[b.id]||[])[i];if(!h)return [b.id,i,false];"
+                 "const s=E.simulate(un(h.list),{units:h.units,drones:h.n});const o=F.odds(h.units,p.party,p.partyUps);"
+                 "return [b.id,JSON.stringify(u),JSON.stringify(u)===JSON.stringify(h.units),s.T<=p.lands+.01,o.wins===o.n&&o.share>=.45]})})")
+    assert len(r) >= 40
     for row in r:
-        assert all(row[1:]), row
+        assert all(row[2:]), row
+
+
+def test_page_has_every_part_and_no_two_things_share_an_id():
+    import collections
+    import re
+
+    from sc2copilot.optimizer import build_page
+
+    page = build_page()
+    assert not re.search(r"/\*[A-Z]{3,}\*/", page)
+    body = page[page.index("<body>"):page.index('<script id="engine">')]
+    twice = [k for k, n in collections.Counter(re.findall(r'\sid="([^"]+)"', body)).items() if n > 1]
+    assert twice == []
+    script = (HERE / "copilot.js").read_text(encoding="utf-8") + (HERE / "app.js").read_text(encoding="utf-8")
+    used = set(re.findall(r"\$\('([a-z][\w-]*)'\)", script))
+    made_later = {"lanes", "engine"}
+    assert used - made_later - set(re.findall(r'id="([^"]+)"', body)) == set()

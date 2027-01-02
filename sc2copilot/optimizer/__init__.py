@@ -43,7 +43,10 @@ def build_page(replay: Optional[str] = None, me: Optional[str] = None, in_app: b
         "/*BAKED*/{}": (HERE / "baked.json").read_text(encoding="utf-8"),
         "/*TERRAN*/": (HERE / "terran.js").read_text(encoding="utf-8"),
         "/*FIGHT*/": (HERE / "fight.js").read_text(encoding="utf-8"),
-        "/*HOLDS*/{}": (HERE / "terran.json").read_text(encoding="utf-8"),
+        "/*PROTOSS*/": (HERE / "protoss.js").read_text(encoding="utf-8"),
+        "/*ZERGFOE*/": (HERE / "zergfoe.js").read_text(encoding="utf-8"),
+        "/*FOES*/{}": (HERE / "foes.json").read_text(encoding="utf-8"),
+        "/*COPILOT*/": (HERE / "copilot.js").read_text(encoding="utf-8"),
         "/*APP*/": (HERE / "app.js").read_text(encoding="utf-8"),
     }
     for mark, text in parts.items():

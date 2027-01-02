@@ -6,8 +6,8 @@ head - the point is to eventually not need the tool.
 
 Voice backends, most reliable first per platform:
   Windows - the built-in speech engine driven through PowerShell
-            (System.Speech). No third-party packages, no COM threading
-            issues; one short-lived hidden process per cue.
+            (System.Speech). One hidden process stays open and is fed a
+            line per cue, so there is no start-up wait before each one.
   macOS   - the built-in `say` command.
   other   - pyttsx3 if installed (initialized INSIDE the speaking thread;
             SAPI/espeak engines refuse cross-thread use).
@@ -19,6 +19,7 @@ the coach loop and never overlap each other.
 from __future__ import annotations
 
 import importlib.util
+import os
 import queue
 import re
 import shutil
@@ -70,6 +71,7 @@ class Announcer:
         self._sink = sink or (lambda line: print(line, flush=True))
         self._queue: "queue.Queue[tuple]" = queue.Queue()  # (when queued, text)
         self.voice = voice or ""
+        self._process = None  # the open Windows speech process
         self.backend = _detect_backend() if use_tts else "off"
         if self.backend not in ("none", "off"):
             threading.Thread(target=self._speech_loop, daemon=True).start()
@@ -93,6 +95,14 @@ class Announcer:
         self._sink(f"[{format_time(game_time)}] {text}")
         if self.tts_available and spoken != "-":
             self._queue.put((time.monotonic(), humanize(spoken or text)))
+
+    def say(self, spoken: str) -> None:
+        """Speak without showing anything."""
+        if self.tts_available:
+            self._queue.put((time.monotonic(), humanize(spoken)))
+
+    def close(self) -> None:
+        self._queue.put((time.monotonic(), None))
 
     def test_voice(self) -> None:
         self._queue.put((time.monotonic(), "Voice check. Supply depot at 17 seconds."))
@@ -128,6 +138,8 @@ class Announcer:
                 waiting.append(self._queue.get_nowait())
             except queue.Empty:
                 break
+        if any(text is None for _, text in waiting):
+            return None
         now = time.monotonic()
         fresh = [text for at, text in waiting if now - at <= MAX_WAIT]
         return ", ".join(fresh or [waiting[-1][1]])
@@ -136,10 +148,14 @@ class Announcer:
         speak = self._make_speaker()
         while True:
             text = self._next_utterance()
+            if text is None:
+                if self._process:
+                    self._process.stdin.close()
+                return
             try:
                 speak(text)
             except Exception:
-                pass
+                self._process = None
 
     def _make_speaker(self):
         if self.backend == "windows":
@@ -153,19 +169,35 @@ class Announcer:
                     "if ($m) { $v.SelectVoice($m.VoiceInfo.Name) }; "
                 )
 
-            def speak(text: str) -> None:
-                safe = text.replace("'", "''")
-                subprocess.run(
-                    [
-                        "powershell", "-NoProfile", "-Command",
-                        "Add-Type -AssemblyName System.Speech; "
-                        "$v = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
-                        f"{select}$v.Speak('{safe}')",
-                    ],
-                    creationflags=no_window,
-                    timeout=30,
-                )
+            quiet = "$v.SetOutputToNull(); " if os.environ.get("SC2COPILOT_SILENT") else ""
+            script = (
+                "Add-Type -AssemblyName System.Speech; "
+                "$v = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
+                f"{quiet}{select}$v.Rate = 1; [Console]::Out.WriteLine('ready'); "
+                "while ($null -ne ($line = [Console]::In.ReadLine())) "
+                "{ $v.Speak($line); [Console]::Out.WriteLine('done') }"
+            )
 
+            def open_voice():
+                self._process = subprocess.Popen(
+                    ["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
+                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                    creationflags=no_window, text=True, encoding="ascii", errors="replace", bufsize=1,
+                )
+                if self._process.stdout.readline().strip() != "ready":
+                    raise OSError("speech did not start")
+
+            def speak(text: str) -> None:
+                if self._process is None or self._process.poll() is not None:
+                    open_voice()
+                self._process.stdin.write(text.replace("\n", " ") + "\n")
+                self._process.stdin.flush()
+                self._process.stdout.readline()  # returns when it has been said
+
+            try:
+                open_voice()  # now, so the first cue is not late
+            except OSError:
+                self._process = None
             return speak
 
         if self.backend == "macos":

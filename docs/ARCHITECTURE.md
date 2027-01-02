@@ -37,14 +37,17 @@ Nobody wants to type build orders in. So the input format for a build **is a rep
 
 Parsing stack: `spawningtool` (build-order extraction, powers spawningtool.com) on top of `sc2reader`, with Blizzard's `s2protocol` definitions underneath. New game builds get supported upstream; our exposure to patch churn is `pip install -U`.
 
-## Decision 3: coach is a clock, judge is a replay
+## Decision 3: the plan runs on the clock, hints run on the screen, the replay judges
 
-During a live ranked game we deliberately cannot see what the player is doing (that would require non-passive access). So responsibilities split:
+- **Cues** follow `displayTime` from the game's local API. They never depend on reading the screen, so they always work.
+- **Live hints** come from two small screen copies a second (`practice/screen.py`) and plain rules (`practice/hints.py`). A wrong hint is worse than none, so money and supply hints wait until the opening supply (12 of 14 or 15) has been read correctly in that game.
+- **The replay** is the truth. After a game it judges the build and the spending (`analyze/`), and labels the digit shapes seen during that game, so the next game is read better (`DigitReader.learn`).
 
-- **Coach (live)** — a metronome keyed to `displayTime`. Fires each step's cue `lead` seconds early (default 5s), announces via console + offline TTS. It never claims to know what you did.
-- **Analyzer (post-game)** — the replay tells the truth. `review` matches the plan's `build` steps against extracted reality (name-normalized, in-order, ±90s window), reports EARLY/LATE/MISS per step, improvised extras, and benchmark timings.
+Screen reading is off against people by default. Watching the minimap for red is limited to games against the computer, because it reports on the opponent rather than on the player's own habits.
 
-This split is what makes the tool ranked-legal *and* honest: live guidance is time-based, judgment is evidence-based.
+## Decision 4: one local app, the page is the whole interface
+
+It has to run on the player's PC: the clock API, speech, the screen and the replays are all local. `app/launcher.py` starts one server on 127.0.0.1 behind a random path, opens the page in a browser app window, and runs the overlay. The same page without the app (`IN_APP` false) is the online copy, for planning only.
 
 ## Benchmarks: the analytics the game doesn't give you
 
@@ -65,30 +68,35 @@ sc2copilot/
   replay/extract.py      replay -> Build (spawningtool)
   replay/benchmarks.py   replay -> key timings (sc2reader tracker/game events)
   practice/game_client.py  localhost:6119 poller (GameState: in_game, display_time)
-  practice/coach.py      CueScheduler (pure, tested) + run_coach loop; live/sim clocks
-  practice/announce.py   console + optional pyttsx3 TTS on a worker thread
+  practice/coach.py      CueScheduler (pure, tested) + run_coach loop for the command line
+  practice/session.py    one coaching session: cues, hints, overlay text, samples for learning
+  practice/hints.py      what to call out and when (pure rules)
+  practice/screen.py     copy the screen (Windows), read digits, find red, learn from a replay
+  practice/overlay.py    see-through panel over the game (tkinter)
+  practice/announce.py   speech on a worker thread; one Windows speech process stays open
   analyze/compare.py     plan vs actual matching + text report
-  optimizer/             separate build optimizer page (Zerg)
-    engine.js            patch numbers + production simulator + search (page, worker and Node)
-    app.js, page.html    the page: goal, drone slider, build list, 3D playback, replay comparison
+  analyze/macro.py       money, supply blocks, workers, and the one thing to fix
+  app/service.py         everything the page can ask for (do_<name> = api/<name>)
+  app/launcher.py        server, window, overlay, single copy, shutting down
+  optimizer/             the page and the simulators behind it
+    engine.js            patch numbers + Zerg production simulator + search (page, worker and Node)
+    terran.js, protoss.js, zergfoe.js   enemy builds, simulated; fight.js: rough fights
+    page.html, app.js    Plan and Enemies; copilot.js: tabs, Start, Practice, Review, walkthrough
     replay_data.py       replay -> the player's steps, supply blocks, first fight, map heights
-    server.py            serves the page to this PC only and takes builds back for the coach
-    bake.js, baked.json  example goals solved ahead of time
+    server.py            serves the page to this PC only and passes requests to the service
+    bake.js, bake_foes.js   solve examples and answers ahead of time (baked.json, foes.json)
   cli.py                 import / show / practice / review / timings
 ```
 
 `CueScheduler` and the benchmark geometry are pure functions with unit tests; everything touching SC2 (HTTP API, replay files) is a thin adapter around them, testable by hand on a real machine.
 
-## Roadmap (in priority order)
+## Not built yet
 
-1. **Auto-watch replay folder** — after each game, auto-run `review` against the active build and pop the report. Removes the last bit of friction.
-2. **Visual overlay window** — always-on-top translucent strip showing the next 2–3 cues and a drift indicator. Tauri or plain tkinter (`-topmost` + transparency) on Windows; the coach loop already exposes everything it needs.
-3. **Cross-game stats** — store every review; trend per-step drift ("your second rax is on average 9s late") and benchmark history ("first blood: 2:41 → 2:35 → 2:33").
-4. **Practice-vs-best mode** — cue from your *fastest clean* execution rather than the original import.
-5. **Build library UX** — tag/organize many imported builds, one keypress to arm one before queueing.
+- Planning with the drone slider for Terran and Protoss players (their builds can be practised, not searched).
+- Practice against your own best run instead of the plan.
 
 ## Non-goals
 
 - Anything that reads game memory, injects, or acts in-game on the player's behalf.
-- Real-time deviation detection during ranked games (impossible passively; the post-game review covers it).
+- Showing anything the player could not see, or reporting on the opponent in games against people.
 - Maintaining our own per-patch unit database (replays + upstream parsers already encode it).

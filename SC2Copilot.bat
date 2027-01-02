@@ -23,7 +23,7 @@ if not exist .venv\installed.ok (
 
 .venv\Scripts\python.exe update.py
 
-start "" .venv\Scripts\pythonw.exe -m sc2copilot.gui.app
+start "" .venv\Scripts\pythonw.exe -m sc2copilot.app.launcher
 exit /b 0
 
 :fail

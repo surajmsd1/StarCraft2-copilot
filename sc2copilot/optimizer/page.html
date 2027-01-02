@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Zerg build finder</title>
-<meta name="claude:search" content="An interactive StarCraft II Zerg build order optimizer. Pick the units you want, drag a slider for how many drones, and it searches for the fastest build order, with a timed step list, a tradeoff chart, opener and side by side comparisons, enemy attack timings, six simulated Terran builds with a rough fight check, a 3D map playback and a comparison with a real replay. Dark violet game-tool look. Also known as a build order calculator or build planner.">
+<title>SC2 Copilot</title>
+<meta name="claude:search" content="SC2 Copilot: plan, practise and review StarCraft II builds. An interactive Zerg build order optimizer (pick units, drag a drone slider, get the fastest timed build with a graph, opener comparison and 3D map), eighteen simulated Terran, Protoss and Zerg attacks with scouting help and a rough fight check, plus guides to the voice coach, live hints and game review that run in the desktop app. Dark violet game-tool look. Also known as a build order calculator, build planner or practice coach.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@500;600;700&family=Saira:wght@400;500;600&display=swap">
 <style>
@@ -92,21 +92,72 @@ select:focus-visible{outline:2px solid var(--min);outline-offset:2px}a{color:var
 progress{width:100%;height:6px;accent-color:var(--gas)}
 @media(min-width:821px){.main>section:last-child{position:sticky;top:12px;align-self:start}}
 @media(max-width:820px){#openers{grid-template-columns:repeat(2,minmax(0,1fr))}#attack{grid-template-columns:minmax(0,1fr)}.top,.main,.cmp{grid-template-columns:minmax(0,1fr);gap:18px}.main>section:last-child{order:-1}}
+
+.view[hidden]{display:none!important}
+#bar{position:sticky;top:0;z-index:20;display:flex;flex-wrap:wrap;align-items:center;gap:4px 24px;padding:8px max(16px,calc((100vw - 1480px)/2));border-bottom:1px solid var(--line)}
+#bar h1{font-size:26px}#tabs{display:flex;gap:2px;overflow-x:auto}#tabs button{background:none;border:0;border-bottom:3px solid transparent;border-radius:0;padding:0 12px;color:var(--dim)}#tabs button:hover{color:var(--ink)}#tabs button[aria-pressed=true]{background:none;color:var(--ink);border-color:var(--hot)}
+#live{margin-left:auto}.lead{font-size:clamp(34px,4.4vw,54px);line-height:1}.wide{max-width:80ch}.between{justify-content:space-between}
+.n{display:inline-grid;place-items:center;width:32px;height:32px;margin-right:10px;border-radius:50%;background:var(--hot);color:#241005;font-style:normal;font-size:20px;vertical-align:2px}
+.tip{margin:0 0 12px}.tip summary{display:inline-flex;align-items:center;min-height:36px;color:var(--min);cursor:pointer;font-weight:500}.tip p{max-width:78ch}.tip[open]{padding:4px 16px 8px;background:#6cc9f214;border-radius:8px}
+.fold{margin-top:14px;border-top:1px solid var(--line)}.fold>summary{display:flex;flex-wrap:wrap;gap:0 12px;align-items:center;min-height:52px;cursor:pointer;font:600 20px 'Saira Condensed',sans-serif;list-style:none}.fold>summary::-webkit-details-marker{display:none}.fold>summary::before{content:"";width:9px;height:9px;border:solid var(--min);border-width:0 3px 3px 0;transform:rotate(-45deg);transition:transform .15s;margin-right:2px}.fold[open]>summary::before{transform:rotate(45deg)}.fold>summary .dim{font:400 15px Saira,sans-serif}.fold[open]{padding-bottom:12px}
+summary:focus-visible{outline:2px solid var(--min);outline-offset:2px}
+.fold #attack{border:0;margin:0;padding:0}.fold #scout{margin:0}
+#loop{list-style:none;margin:16px 0 0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}#loop li{display:flex;flex-direction:column;gap:6px;padding:16px;background:var(--creep);border-radius:8px}#loop li.done{background:#21402f}#loop p{margin:0;flex:1}#loop b{font:600 22px 'Saira Condensed',sans-serif}#loop button{margin-top:8px;align-self:start}#loop .state{color:var(--dim);font-size:15px}
+@media(max-width:1000px){#loop{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:560px){#loop{grid-template-columns:minmax(0,1fr)}}
+.duo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:36px}.wide-left{grid-template-columns:minmax(0,1.7fr) minmax(0,1fr)}@media(max-width:820px){.duo,.wide-left{grid-template-columns:minmax(0,1fr);gap:20px}}
+.field{display:grid;grid-template-columns:minmax(0,180px) minmax(0,1fr);gap:4px 14px;align-items:center;margin:0 0 12px}.field select,.text{width:100%}.text{height:44px;font:500 16px Saira,sans-serif;background:var(--pit);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:0 12px}@media(max-width:560px){.field{grid-template-columns:minmax(0,1fr)}}
+.big-go{min-height:56px;font-size:22px;padding:0 26px}
+#progress{margin-top:28px;max-width:820px}
+#now{background:var(--pit);border-radius:8px;padding:18px 20px;align-self:start}.num{font:700 52px/1 'Saira Condensed',sans-serif;font-variant-numeric:tabular-nums}#n-hint:not(:empty){background:var(--hot);color:#241005;font-weight:600;padding:8px 12px;border-radius:6px;margin:12px 0}#n-next{list-style:none;padding:0;margin:12px 0;font-size:18px}#n-next li{display:flex;gap:14px;padding:4px 0;color:var(--dim)}#n-next li:first-child{font-size:24px;color:var(--ink)}#n-next b{font-variant-numeric:tabular-nums;color:var(--gold)}#n-read{margin:0}
+.checks{margin:0;padding:0;list-style:none}.checks li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 20px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}.checks p{margin:2px 0 0}.out{grid-column:1/-1;margin:0!important;color:var(--gold)}.out:empty{display:none}.out img{display:block;max-width:100%;border-radius:6px;margin-bottom:6px}
+.switch{display:flex;gap:14px;padding:10px 0;cursor:pointer;max-width:86ch}.switch input{flex:none;width:22px;height:22px;margin:2px 0 0;accent-color:var(--min)}#c-hints{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:0 28px}
+#b-list,#r-list{list-style:none;margin:0 0 12px;padding:0;max-height:420px;overflow:auto}#b-list li{display:flex;gap:10px;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);padding:4px 0}#r-list button{display:flex;justify-content:space-between;gap:10px;width:100%;background:none;border:0;border-bottom:1px solid var(--line);border-radius:0;text-align:left;font:500 15px Saira,sans-serif;padding:6px}#r-list button[aria-pressed=true]{background:var(--creep);color:var(--ink)}
+#c-log{white-space:pre-wrap;max-height:320px;overflow:auto;background:var(--pit);border-radius:8px;padding:12px;margin:0;font:14px/1.5 Consolas,monospace}
+#fix{font-size:clamp(38px,5vw,64px);line-height:1;margin:4px 0 12px}.facts{display:flex;flex-wrap:wrap;gap:10px 34px;margin-top:16px}.facts b{display:block;font:700 30px/1.1 'Saira Condensed',sans-serif}
+.steps{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}.steps th{text-align:left;color:var(--dim);font-weight:500;font-size:14px}.steps td,.steps th{padding:6px 10px 6px 0;border-bottom:1px solid var(--line)}#r-bank{display:block;width:100%;height:220px}
+#faq{max-width:900px}#faq dt{font-weight:600;margin-top:10px}#faq dd{margin:0;color:var(--dim)}
+#guide{position:fixed;z-index:40;width:min(360px,calc(100vw - 24px));background:var(--ink);color:#241005;border-radius:10px;padding:16px 18px;box-shadow:0 12px 40px #000a}#guide p{margin:0 0 12px;font-size:17px}#guide .dim{color:#6b4d6c}#guide #g-stop{background:none;color:#241005;border-color:#b79cb8}.spot{outline:3px solid var(--hot);outline-offset:6px;border-radius:6px}
+@media(max-width:560px){#bar h1{display:none}#tabs{width:100%}#tabs button{padding:0 9px}#live{margin:0}.checks li{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body>
-<header class="band pit">
-  <h1>Zerg build finder</h1>
-  <span class="dim">Patch <span id="patch"></span></span>
+<header class="pit" id="bar">
+  <h1>SC2 Copilot</h1>
+  <nav id="tabs" aria-label="Sections">
+    <button data-v="start">Start</button><button data-v="plan">Plan</button><button data-v="enemies">Enemies</button><button data-v="practice">Practice</button><button data-v="review">Review</button><button data-v="help">Help</button>
+  </nav>
+  <span id="live" class="dim small" role="status"></span>
 </header>
 
-<div class="band pit" style="padding-top:0">
-  <div class="row" id="presets" aria-label="Example goals"></div>
-  <div id="units"></div>
-  <div class="row" id="ups" aria-label="Upgrades"></div>
-</div>
+<main>
+<section class="view" id="v-start">
+  <div class="band creep">
+    <h2 class="lead" id="hello">Get better one game at a time</h2>
+    <p class="wide" id="drill"></p>
+    <div class="row"><button class="go" id="s-next"></button><button id="tour">Show me around</button></div>
+  </div>
+  <div class="band">
+    <h2>The practice loop</h2>
+    <p class="dim wide">Do these in order. Each one opens the place where you do it, and the tick shows what is done.</p>
+    <ol id="loop"></ol>
+    <div id="progress"></div>
+  </div>
+</section>
 
-<div class="band creep">
+<section class="view" id="v-plan" hidden>
+  <div class="band pit">
+    <h2><i class="n">1</i>What army do you want?</h2>
+    <details class="tip"><summary>How planning works</summary><p>Say what army you want and how many drones you want to have when it is ready. The page then searches for the build order that gets there fastest. Start with an example below. When you like the result, press “Coach me on this build” under step 3.</p></details>
+    <div class="row" id="presets" aria-label="Example goals"></div>
+    <details class="fold" id="exact"><summary>Choose exact units, defences and upgrades</summary>
+      <div id="units"></div>
+      <div class="row" id="ups" aria-label="Upgrades"></div>
+    </details>
+  </div>
+  <div class="band creep">
+    <h2><i class="n">2</i>How many drones?</h2>
+    <details class="tip"><summary>How to read this graph</summary><p>Left to right is the number of drones. Up is later in the game. Every drone count is a different build, so pick one and look straight up from it: the orange dot is when everything is ready, and the other dots are when that build starts its pool, bases and so on.</p><p>More drones means a stronger economy but a later army. The blue bars show where one, two and three bases are full, which are natural places to stop. Zigzags in the thin lines mean two openers are about equally good there.</p></details>
   <div class="top" id="graph">
     <div>
       <div id="goal" style="font-size:20px"></div>
@@ -128,15 +179,20 @@ progress{width:100%;height:6px;accent-color:var(--gas)}
       <progress id="busy" max="1" value="0" aria-label="Search progress"></progress>
     </div>
   </div>
+    <details class="fold" id="f-openers"><summary>Which opener is best? <span class="dim">Pool first, hatchery first and the others, side by side</span></summary>
   <div id="openers" aria-label="Openers"></div>
   <p id="verdict" class="dim" style="max-width:none"></p>
+    </details>
+    <details class="fold" id="f-attack"><summary>Be ready for an attack <span class="dim">See how many drones you can afford before it lands</span></summary>
   <div id="attack">
     <div class="row"><label for="threat">Attack to be ready for</label><select id="threat"></select><label for="hit">lands at</label><input id="hit" placeholder="3:20" autocomplete="off"></div>
     <div><span id="hitsay"></span> <button id="hitgo" hidden></button></div>
   </div>
-</div>
-
-<div class="band">
+    </details>
+  </div>
+  <div class="band">
+    <h2><i class="n">3</i>The build</h2>
+    <details class="tip"><summary>What can I do here?</summary><p>The list is the whole build with supply and time. Click any step to see that moment on the map. Press Play to watch it from the start at eight times speed.</p><p>“Coach me on this build” sends it to the voice coach, which calls out every step while you play. “Hold this build to compare” (next to the graph) keeps it, so you can move the slider and watch two builds side by side.</p></details>
   <div class="main">
     <section>
       <h2>Build order</h2>
@@ -167,62 +223,157 @@ progress{width:100%;height:6px;accent-color:var(--gas)}
       </div>
     </section>
   </div>
-</div>
+  </div>
+</section>
 
-<div class="band" id="terran">
-  <h2>Against Terran</h2>
-  <p class="dim" style="max-width:none">Six common Terran builds, each played out second by second. Pick one to see when it lands, what it brings and whether your build holds it.</p>
-  <div id="foes"></div>
+<section class="view" id="v-enemies" hidden>
+  <div class="band">
+    <h2>What could they do to you?</h2>
+    <details class="tip"><summary>How to use this</summary><p>Pick the race you are facing. Each card is a common attack with the time it reaches you. Click one to see how to spot it, what to do, and a rough fight against the build you have open in Plan.</p><p>To learn a matchup: pick an attack, look under “Armies that hold it”, press “Show build”, and practise that one.</p></details>
+    <div class="row" id="races" aria-label="Enemy race" style="margin-bottom:12px"></div>
+    <div id="foes"></div>
+    <details class="fold" id="f-scout"><summary>Not sure which one it is? <span class="dim">Say what you scouted</span></summary>
   <div id="scout">
-    <div class="axis"><label for="sight">Not sure which one? What did you scout at <b id="sightt" style="color:var(--ink)"></b></label><button id="forget">Clear</button></div>
+    <div class="axis"><label for="sight">What did you see at <b id="sightt" style="color:var(--ink)"></b></label><button id="forget">Clear</button></div>
     <input type="range" id="sight" min="100" max="260" step="5">
     <div class="row" id="signs"></div>
     <p id="fits" style="max-width:none;margin:10px 0 0"></p>
   </div>
+    </details>
   <div id="foe" hidden>
     <div class="war">
       <section>
         <h2 id="foename"></h2>
         <p id="foesay"></p>
         <dl id="foenotes"></dl>
-        <h3>Their build order</h3>
-        <ol id="foesteps"></ol>
+        <div class="row" style="margin-top:16px"><button id="foeplay">Practise this build yourself</button><button id="foeplan">Open this build in the planner</button></div>
+        <p id="foesaid" role="status"></p>
+        <details class="fold" open><summary>Their build order</summary><ol id="foesteps"></ol></details>
       </section>
       <section>
         <h3>Does your build hold it?</h3>
         <p id="fverdict"></p>
         <canvas id="arena" role="img" aria-label="The fight seen from above"></canvas>
-        <div class="row"><button id="fightgo">Watch the fight</button><span class="dim small"><i class="dot" style="background:var(--hot)"></i>You <i class="dot" style="background:var(--min)"></i>Terran. White ring means flying.</span></div>
+        <div class="row"><button id="fightgo">Watch the fight</button><span class="dim small"><i class="dot" style="background:var(--hot)"></i>You <i class="dot" style="background:var(--min)"></i>Them. White ring means flying.</span></div>
         <h3>Armies that hold it</h3>
         <ul id="holds"></ul>
         <h3>You and them over time</h3>
         <div class="row" id="fmetrics"></div>
-        <svg id="frace" role="img" aria-label="Your build and the Terran build over time"></svg>
+        <svg id="frace" role="img" aria-label="Your build and theirs over time"></svg>
         <p id="fsay"></p>
       </section>
     </div>
   </div>
-</div>
+  </div>
+</section>
 
-<div class="band pit" id="mine"></div>
+<section class="view" id="v-practice" hidden>
+  <div class="band creep" id="needapp" hidden></div>
+  <div class="band creep inapp">
+    <div class="duo">
+      <div>
+        <h2>Play with the coach</h2>
+        <details class="tip"><summary>What the coach does</summary><p>Press Start, then play any match. The coach hears the game clock from StarCraft II itself, so it knows when a game starts, pauses and ends. It says each step a few seconds early, and it stays on for the next game.</p><p>It also reads your money and supply off the screen and tells you when you are floating money or about to be supply blocked. After the game it checks itself against the replay and gets better at reading your screen.</p></details>
+        <label class="field"><span>Build</span><select id="c-build"></select></label>
+        <div class="field"><span>How much help</span><div class="row" id="c-help"></div></div>
+        <p class="dim" id="c-about" style="min-height:3em"></p>
+        <div class="row"><button class="go big-go" id="c-go">Start coaching</button></div>
+        <p id="c-say" role="status"></p>
+      </div>
+      <div id="now">
+        <div class="row between"><b id="n-clock" class="num">–:––</b><span id="n-mode" class="dim"></span></div>
+        <div id="n-hint"></div>
+        <ol id="n-next"></ol>
+        <p id="n-read" class="dim"></p>
+      </div>
+    </div>
+  </div>
+  <div class="band inapp">
+    <details class="fold" id="f-setup" open><summary>Before your first game <span class="dim">Four checks, about two minutes</span></summary>
+      <ol class="checks">
+        <li><div><b>What is your name in the game?</b><p class="dim">So reviews look at your side. Spell it the way the game shows it.</p></div><input id="c-name" class="text" autocomplete="off" aria-label="Your name in the game" placeholder="Your name"></li>
+        <li><div><b>Can you hear it?</b><p class="dim">The voice works in every display mode, also in full screen.</p></div><button id="t-voice">Test the voice</button><p class="out" id="o-voice" role="status"></p></li>
+        <li><div><b>Set the game to Fullscreen (Windowed)</b><p class="dim">In StarCraft II: Options, Graphics, Display Mode. It looks the same as full screen. The live hints and the panel over the game need it. The voice and the build cues do not.</p></div></li>
+        <li><div><b>Can it read your money?</b><p class="dim">Start any game against the computer, press this, then click back into the game within six seconds.</p></div><button id="t-look">Test reading the screen</button><div class="out" id="o-look" role="status"></div></li>
+      </ol>
+    </details>
+    <details class="fold" id="f-hints"><summary>What it calls out <span class="dim">Turn single hints on or off, and how strict to be</span></summary>
+      <div class="field"><span>How strict about money</span><div class="row" id="c-strict"></div></div>
+      <div id="c-hints"></div>
+      <h3>Games against people</h3>
+      <label class="switch"><input type="checkbox" id="c-people"><span><b>Use live screen hints against people too</b><br><span class="dim">Off to begin with. Build cues and the clock always work, in every game. Reading the screen for live hints is a grey area: it only sees what you see, but Blizzard does not approve outside tools and can suspend accounts for them. Turning it on is your call. Red on the minimap stays limited to games against the computer, because it watches your opponent instead of your own habits.</span></span></label>
+    </details>
+    <details class="fold" id="f-panel"><summary>Voice and panel <span class="dim">Which voice, how early, and the panel over the game</span></summary>
+      <label class="field"><span>Voice</span><select id="c-voice"><option value="">Windows default</option></select></label>
+      <label class="field"><span>Say cues earlier by</span><select id="c-early"><option value="0">Normal, 5 seconds ahead</option><option value="2">2 seconds more</option><option value="4">4 seconds more</option><option value="7">7 seconds more</option></select></label>
+      <label class="switch"><input type="checkbox" id="c-speak"><span><b>Speak out loud</b></span></label>
+      <label class="switch"><input type="checkbox" id="c-overlay"><span><b>Show the panel over the game</b><br><span class="dim">Clock, the next three steps and the latest hint, top left. Clicks go through it.</span></span></label>
+    </details>
+    <details class="fold" id="f-builds"><summary>Your builds <span class="dim">Get one from a replay, yours or a professional's</span></summary>
+      <div class="duo">
+        <div><h3>From a replay</h3><label class="field"><span>Replay</span><select id="i-replay"></select></label><div id="i-who" class="row"></div><p id="i-say" role="status"></p><label class="dim">Somewhere else? <input type="file" id="i-file" accept=".SC2Replay"></label></div>
+        <div><h3>Saved</h3><ul id="b-list"></ul><button id="b-folder">Open the folder</button></div>
+      </div>
+    </details>
+    <details class="fold" id="f-log"><summary>What it said <span class="dim">Everything from this session</span></summary><pre id="c-log"></pre></details>
+  </div>
+</section>
 
-<div class="band small dim">
-  <p><b>How it works.</b> The page simulates Zerg production (mining, larva, injects, supply, tech) and tries tens of thousands of build orders per drone count. The result is the fastest it found, not a proof that nothing is faster. When two builds finish within a second of each other, it shows the one with more drones. Openers are searched separately, so each line is the best version of that opener.</p>
+<section class="view" id="v-review" hidden>
+  <div class="band creep" id="r-top"></div>
+  <div class="band inapp">
+    <div class="duo wide-left">
+      <div>
+        <details class="fold" open><summary>The build, step by step <span class="dim">What you planned and when you did it</span></summary><div id="r-steps"></div></details>
+        <details class="fold" open><summary>Your money <span class="dim">Minerals in the bank. Above the dashed line is too much</span></summary><svg id="r-bank" role="img" aria-label="Unspent minerals over the game"></svg><p id="r-money"></p></details>
+        <details class="fold"><summary>Key moments <span class="dim">First blood and other timings</span></summary><div id="r-times"></div></details>
+      </div>
+      <div>
+        <h3>Your games</h3>
+        <p class="dim">New games are reviewed by themselves. Click one to look at it again.</p>
+        <ul id="r-list"></ul>
+      </div>
+    </div>
+  </div>
+  <div class="band pit" id="mine"></div>
+</section>
+
+<section class="view" id="v-help" hidden>
+  <div class="band">
+    <h2>Help</h2><p class="dim">Made for patch <span id="patch"></span>.</p>
+    <div id="faq">
+      <details class="fold" open><summary>How is this meant to be run?</summary><p>As one app on the PC you play on. Double-click <b>SC2Copilot.bat</b>. It updates itself, then opens this page in its own window. It has to run on your PC because it listens to the game, talks to you, reads the screen and finds your replays. Nothing is sent anywhere.</p><p>The copy of this page on claude.ai is only for planning and looking at enemies, for example on your phone.</p></details>
+      <details class="fold"><summary>Do I leave it running while I play?</summary><p>Yes. Press Start coaching, minimise it, and play. It waits for a match, coaches it, reviews it, and waits for the next one. If you close the window while the coach is on, it keeps going until you close StarCraft II.</p></details>
+      <details class="fold"><summary>Does it work in full screen?</summary><p>The voice and the build cues work in every display mode. The live hints and the panel over the game need <b>Fullscreen (Windowed)</b>, under Options, Graphics, Display Mode. In plain Fullscreen, Windows may hand over a black picture, and the panel stays hidden behind the game. The app tells you if that happens.</p></details>
+      <details class="fold"><summary>How does it know when the game starts?</summary><p>StarCraft II shares its clock and the player names with programs on the same PC. The app asks for it four times a second, so cues stay right through pauses and lag. You will hear “Coach is on” when a match begins.</p></details>
+      <details class="fold"><summary>Is this allowed?</summary><p>Plans, reviews and cues on a timer are like having notes on your desk. Live hints read your own screen. They never touch the game's memory, never press a key and never show anything hidden. Blizzard still does not approve outside tools, and can suspend accounts for using them, so there is a risk you should know about. That is why live hints start off in games against people.</p></details>
+      <details class="fold"><summary>What is the best way to practise?</summary><p>One build, one habit at a time. Play it against the computer with every step spoken until you get three clean games. Then switch to key steps, then to hints only. Move to people once it is in your hands. After each game read the one thing to fix, and only work on that in the next one.</p></details>
+      <details class="fold"><summary>What do the words mean?</summary><dl><dt>Supply</dt><dd>How many units your overlords, depots or pylons allow. At the limit you are supply blocked and cannot make anything.</dd><dt>Floating</dt><dd>Having money you are not spending.</dd><dt>Saturated, or full</dt><dd>A base with 16 workers on minerals, 22 with both gases. More than that mine much less each.</dd><dt>Inject</dt><dd>A queen giving a hatchery three extra larva about every half minute.</dd><dt>Opener</dt><dd>What comes first: the pool, or one or two hatcheries.</dd><dt>All in</dt><dd>An attack that has to win, because the economy behind it is poor.</dd></dl></details>
+      <details class="fold"><summary>How sure are the numbers?</summary><div class="dim">  <p><b>How it works.</b> The page simulates Zerg production (mining, larva, injects, supply, tech) and tries tens of thousands of build orders per drone count. The result is the fastest it found, not a proof that nothing is faster. When two builds finish within a second of each other, it shows the one with more drones. Openers are searched separately, so each line is the best version of that opener.</p>
   <p>Mining speed was measured from replays: about 56 minerals a minute per drone, and 163 gas a minute per full extractor. Starting drones, Drone, Overlord, Queen, Zergling, Roach, Ravager, Hatchery, Lair and Spire numbers, and speed for zerglings, roaches and hydras, were checked against patch 5.0.17 games. The other units and upgrades use standard values I could not check against a replay.</p>
   <p>It assumes perfect injects, no scouting, no creep tumors and no losses. Real games are slower, and the gap grows the more drones you go for.</p>
-  <p><b>Terran.</b> Building times and mining were measured from eight Terran players on patch 5.0.15, whose values 5.0.17 went back to. The builds are played without a mistake; those players had about a fifth fewer SCVs by 5:00. Unit times, travel times and all fight numbers are standard values or estimates. The fight is rough: both sides walk in and shoot the nearest target, with no retreating, spells, transfuse or drops in two places. The advice on spotting and answering a build is general advice, not something this page measured.</p>
-</div>
+  <p><b>Terran and Protoss.</b> Building times and mining were measured from eight Terran and six Protoss players on patch 5.0.15, whose values 5.0.17 went back to. The builds are played without a mistake; real players have fewer workers by 5:00. Unit times, travel times and all fight numbers are standard values or estimates. The fight is rough: both sides walk in and shoot the nearest target, with no retreating, spells, transfuse or drops in two places. The advice on spotting and answering a build is general advice, not something this page measured.</p>
+</div></details>
+    </div>
+  </div>
+</section>
+</main>
+
+<div id="guide" role="dialog" aria-label="Guide" hidden><p id="g-text"></p><div class="row between"><span id="g-n" class="dim small"></span><span class="row"><button id="g-stop">Close</button><button id="g-next" class="go">Next</button></span></div></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script id="engine">/*ENGINE*/</script>
 <script>/*TERRAN*/</script>
+<script>/*PROTOSS*/</script>
+<script>/*ZERGFOE*/</script>
 <script>/*FIGHT*/</script>
 <script>
 const GAME = /*GAME*/null;
 const IN_APP = /*IN_APP*/false;
 const BAKED = /*BAKED*/{};
-const HOLDS = /*HOLDS*/{};
+const FOES = /*FOES*/{};
 </script>
 <script>/*APP*/</script>
+<script>/*COPILOT*/</script>
 </body>
 </html>

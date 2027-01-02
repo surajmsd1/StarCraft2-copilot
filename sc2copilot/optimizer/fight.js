@@ -23,6 +23,14 @@
     SiegeTank: { hp: 175, ar: 1, A: 1, sp: 3.15, r: .88, v: 275, g: [15, .74, 7], bA: 10 },
     Medivac: { hp: 150, ar: 1, A: 1, air: 1, sp: 3.5, r: .75, v: 200, heal: 12.6 },
     Banshee: { hp: 140, L: 1, air: 1, sp: 3.85, r: .75, v: 250, g: [12, .89, 6], n: 2 },
+    Zealot: { hp: 150, ar: 1, L: 1, sp: 3.15, r: .5, v: 100, g: [8, .86, .1], n: 2 },
+    Stalker: { hp: 160, ar: 1, A: 1, sp: 4.13, r: .63, v: 175, g: [13, 1.34, 6], a: [13, 1.34, 6], bA: 5 },
+    Adept: { hp: 140, ar: 1, L: 1, sp: 3.5, r: .5, v: 125, g: [10, 1.61, 4], bL: 12 },
+    DarkTemplar: { hp: 120, ar: 1, L: 1, sp: 3.94, r: .38, v: 250, g: [45, 1.21, .1], cloak: 1 },
+    Archon: { hp: 360, sp: 3.94, r: 1, v: 400, g: [25, 1.25, 3], a: [25, 1.25, 3], bB: 10, burst: .8 },
+    Oracle: { hp: 160, A: 1, air: 1, sp: 5.6, r: .75, v: 300, g: [15, .61, 4], bL: 7 },
+    VoidRay: { hp: 250, A: 1, air: 1, sp: 3.85, r: 1, v: 400, g: [6, .36, 6], a: [6, .36, 6], bA: 4 },
+    Immortal: { hp: 400, ar: 1, A: 1, sp: 3.15, r: 1, v: 375, g: [20, 1.04, 6], bA: 30 },
     Battlecruiser: { hp: 550, ar: 3, A: 1, air: 1, sp: 2.62, r: 1.25, v: 700, g: [8, .16, 6], a: [5, .16, 6] },
   };
   const FAST = { Zergling: 'ZerglingSpeed', Roach: 'RoachSpeed', Baneling: 'BanelingSpeed' }, PLUS = { Zergling: 2.45, Roach: 1.05, Baneling: .63 };
@@ -35,15 +43,17 @@
       list.sort((a, b) => ((U[a].g || U[a].a || [0, 0, 9])[2]) - ((U[b].g || U[b].a || [0, 0, 9])[2])); // short range in front
       const wide = Math.max(4, Math.ceil(Math.sqrt(list.length * 2.5)));
       list.forEach((u, i) => { const d = U[u], row = Math.floor(i / wide), k = i % wide - (Math.min(wide, list.length - row * wide) - 1) / 2;
-        let sp = d.sp; if (!side) { sp = zerg[FAST[u]] ? sp + PLUS[u] : sp; sp *= d.creep || 1.3; }
+        let sp = d.sp; if ((side ? up : zerg)[FAST[u]]) sp += PLUS[u]; if (!side) sp *= d.creep || 1.3;
+        if (side && up.Charge && u === 'Zealot') sp += 1.6;
         let cd = 1; const o = { u, d, side, hp: d.hp, x: (side ? 1 : -1) * (6 + row * 1.3 + rand() * .4), y: k * 1.25 + rand() * .3, sp, cool: rand() * .3, cd };
         if (side && up.Stim && u === 'Marine') { o.sp *= 1.5; o.cd = 1 / 1.5; o.hp -= 10; }
-        if (side && up.Cloak && u === 'Banshee') o.hidden = !zerg.SporeCrawler;
+        if (side && up.Glaives && u === 'Adept') o.cd = 1 / 1.45;
+        if (side && (d.cloak || (up.Cloak && u === 'Banshee'))) o.hidden = !zerg.SporeCrawler;
         start[side] += d.v; all.push(o); });
     };
     place(zerg, 0); place(terran, 1);
     const alive = (s) => all.some((o) => o.side === s && o.hp > 0 && (o.d.g || o.d.a)), frames = [], dt = .08;
-    const hurt = (from, to, w) => { const n = from.d.n || 1; let dmg = w[0] + (to.d.L ? from.d.bL || 0 : 0) + (to.d.A ? from.d.bA || 0 : 0); to.hp -= n * Math.max(.5, dmg - (to.d.ar || 0)); };
+    const hurt = (from, to, w) => { const n = from.d.n || 1; let dmg = w[0] + (to.d.L ? from.d.bL || 0 : 0) + (to.d.A ? from.d.bA || 0 : 0) + (to.side ? 0 : from.d.bB || 0); to.hp -= n * Math.max(.5, dmg - (to.d.ar || 0)); };
     let t = 0, idle = 0;
     for (; t < 90 && alive(0) && alive(1) && idle < 8; t += dt) {
       if (opts.record && frames.length <= t / .16) frames.push(all.map((o) => o.hp > 0 ? [Math.round(o.x * 20) / 20, Math.round(o.y * 20) / 20, Math.max(.05, Math.round(o.hp / o.d.hp * 20) / 20)] : null));
@@ -66,7 +76,7 @@
             o.cool = w[1] * o.cd;
             if (o.d.boom) { for (const q of all) if (q.side !== o.side && q.hp > 0 && !q.d.air && Math.hypot(q.x - o.x, q.y - o.y) < o.d.boom + q.d.r) hurt(o, q, w); o.hp = 0; }
             else if (o.d.line) { const lx = dx / e, ly = dy / e; for (const q of all) { if (q.side === o.side || q.hp <= 0 || q.d.air) continue; const px = q.x - o.x, py = q.y - o.y, along = px * lx + py * ly, off = Math.abs(px * ly - py * lx); if (q === best || (along > 0 && along < o.d.line + o.d.r + .4 && off < (o.d.line < 3 ? along * .4 + q.d.r : .15 + q.d.r))) hurt(o, q, w); } }
-            else hurt(o, best, w);
+            else { hurt(o, best, w); if (o.d.burst) for (const q of all) if (q !== best && q.side !== o.side && q.hp > 0 && !q.d.air === !best.d.air && Math.hypot(q.x - best.x, q.y - best.y) < o.d.burst + q.d.r) hurt(o, q, [w[0] / 2]); }
           }
         } else if (o.sp) { acted = true; o.x += dx / e * o.sp * dt; o.y += dy / e * o.sp * dt; }
       }

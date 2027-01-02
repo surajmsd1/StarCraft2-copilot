@@ -1,5 +1,5 @@
 {
-const E = SC2Engine, { D, TRICK } = E, X = SC2Terran, F = SC2Fight, SEEDS = {};
+const E = SC2Engine, { D, TRICK } = E, F = SC2Fight, SEEDS = {}, HOLDS = FOES.holds;
 const $ = (id) => document.getElementById(id);
 const clock = (t) => { t = Math.round(t); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
@@ -198,44 +198,61 @@ function drawOpeners() {
 }
 $('openers').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; state.opener = b.dataset.o; state.t = 0; render(); });
 
-// ---------- Terran ----------
-const played = {}; const foePlay = (b) => played[b.id] || (played[b.id] = X.play(b));
-const foeNow = () => { const v = $('threat').value.split('|'); return v[0] === 'Terran' ? X.BUILDS[+v[1]] : null; };
-const TN = { CommandCenter: 'Command Center', SiegeTank: 'Siege Tank', EngineeringBay: 'Engineering Bay', FusionCore: 'Fusion Core', Depot: 'Supply Depot', Stim: 'Stimpack', Cloak: 'Cloaking Field', TechLab: 'Tech Lab', Orbital: 'Orbital Command' };
-const tn = (a) => { const m = a.split(':'); return (TN[m[0]] || m[0]) + (m[1] ? ` for the ${TN[m[1]] || m[1]}` : ''); };
-const tArmy = (o) => Object.entries(o).map(([u, n]) => `${n} ${n === 1 ? tn(u) : tn(u) + 's'}`).join(', ') || 'nothing';
+// ---------- enemies ----------
+const ENEMY = {
+  Terran: { B: SC2Terran.BUILDS, play: (b) => SC2Terran.play(b), T: SC2Terran.T, army: SC2Terran.FIGHTERS, workers: 'SCVs', extra: ', plus the extra income from MULEs',
+    signs: [['CommandCenter', 2], ['CommandCenter', 3], ['Barracks', 2], ['Refinery', 2], ['Factory', 1], ['Starport', 1], ['Reactor:Barracks', 1], ['Reactor:Factory', 1], ['TechLab:Starport', 1], ['Armory', 1], ['FusionCore', 1]] },
+  Protoss: { B: SC2Protoss.BUILDS, play: (b) => SC2Protoss.play(b), T: SC2Protoss.T, army: SC2Protoss.FIGHTERS, workers: 'probes', extra: '',
+    signs: [['Nexus', 2], ['Nexus', 3], ['Gateway', 1], ['Gateway', 2], ['Gateway', 3], ['CyberneticsCore', 1], ['Assimilator', 2], ['Stargate', 1], ['Stargate', 2], ['TwilightCouncil', 1], ['RoboticsFacility', 1], ['DarkShrine', 1], ['TemplarArchives', 1]] },
+  Zerg: { B: SC2ZergFoe.BUILDS, play: (b) => SC2ZergFoe.play(b, E, unpack(FOES.orders[b.id])), T: D, army: SC2ZergFoe.FIGHTERS, workers: 'drones', extra: '',
+    signs: [['SpawningPool', 1], ['Extractor', 1], ['Extractor', 2], ['Hatchery', 2], ['Hatchery', 3], ['Queen', 1], ['Queen', 2], ['BanelingNest', 1], ['RoachWarren', 1], ['Lair', 1], ['Spire', 1]] },
+};
+const BASE = { CommandCenter: 1, Nexus: 1, Hatchery: 1 };
+state.race = 'Terran';
+const played = {}; const foePlay = (b) => played[b.id] || (played[b.id] = Object.values(ENEMY).find((q) => q.B.includes(b)).play(b));
+const foeNow = () => { const v = $('threat').value.split('|'); return ENEMY[v[0]] ? ENEMY[v[0]].B[+v[1]] : null; };
+const TN = { CommandCenter: 'Command Center', SiegeTank: 'Siege Tank', EngineeringBay: 'Engineering Bay', FusionCore: 'Fusion Core', Depot: 'Supply Depot', Stim: 'Stimpack', Cloak: 'Cloaking Field', TechLab: 'Tech Lab', Orbital: 'Orbital Command',
+  CyberneticsCore: 'Cybernetics Core', RoboticsFacility: 'Robotics Facility', TwilightCouncil: 'Twilight Council', DarkShrine: 'Dark Shrine', TemplarArchives: 'Templar Archives', ShieldBattery: 'Shield Battery', WarpGate: 'Warp Gate research', DarkTemplar: 'Dark Templar', VoidRay: 'Void Ray' };
+const tn = (a) => { const m = a.split(':'); return (TN[m[0]] || nice(m[0])) + (m[1] ? ` for the ${TN[m[1]] || m[1]}` : ''); };
+const tArmy = (o) => Object.entries(o).map(([u, n]) => `${n} ${n === 1 || u === 'DarkTemplar' ? tn(u) : tn(u) + (/ch$/.test(u) ? 'es' : 's')}`).join(', ') || 'nothing';
 
 // what your build has finished by a moment, including queens made for their eggs
 function myArmy(p, t) {
   const o = {}; for (const s of p.steps) if (s.t + (D[s.a] ? D[s.a].t : 0) <= t + .01 && (F.U[s.a] || isUp(s.a))) { o[s.a] = (o[s.a] || 0) + (D[s.a].n || 1); const from = D[s.a].from; if (o[from]) o[from]--; }
   for (const u in o) if (!o[u]) delete o[u]; return o;
 }
-$('foes').innerHTML = X.BUILDS.map((b, i) => `<button data-i="${i}"><span>${b.name}</span><b>${clock(foePlay(b).lands)}</b></button>`).join('');
-const pickFoe = (i) => { $('threat').value = $('threat').value === 'Terran|' + i ? '' : 'Terran|' + i; $('threat').dispatchEvent(new Event('change')); };
+const pickFoe = (i) => { const v = `${state.race}|${i}`; $('threat').value = $('threat').value === v ? '' : v; $('threat').dispatchEvent(new Event('change')); };
+function pickRace(race) {
+  state.race = race; SIGHT.seen = {}; if (foeNow() && !ENEMY[race].B.includes(foeNow())) { $('threat').value = ''; $('threat').dispatchEvent(new Event('change')); }
+  $('foes').innerHTML = ENEMY[race].B.map((b, i) => `<button data-i="${i}"><span>${b.name}</span><b>${clock(foePlay(b).lands)}</b></button>`).join('');
+  [...$('races').children].forEach((b) => b.setAttribute('aria-pressed', b.dataset.r === race)); drawFoe();
+}
+$('races').innerHTML = Object.keys(ENEMY).map((r) => `<button data-r="${r}">${r}</button>`).join('');
+$('races').addEventListener('click', (e) => { if (e.target.dataset.r) pickRace(e.target.dataset.r); });
 $('foes').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { state.ft = null; pickFoe(+b.dataset.i); } });
 
 // scouting: which builds still fit what was seen by a time. Real players are slower than the simulation, so be generous.
 const SIGHT = { t: 170, seen: {} };
-const SIGNS = [['CommandCenter', 2], ['CommandCenter', 3], ['Barracks', 2], ['Refinery', 2], ['Factory', 1], ['Starport', 1], ['Reactor:Barracks', 1], ['Reactor:Factory', 1], ['TechLab:Starport', 1], ['Armory', 1], ['FusionCore', 1]];
-const signName = ([a, n]) => a === 'CommandCenter' ? `${n === 2 ? 'Second' : 'Third'} base` : n > 1 ? `Second ${a === 'Refinery' ? 'gas' : tn(a).toLowerCase()}` : tn(a);
-const signAt = (b, [a, n]) => { const s = foePlay(b).steps.filter((q) => q.a === a)[n - 1 - (a === 'CommandCenter' ? 1 : 0)]; return s ? s.t : Infinity; };
-const fits = (b) => SIGNS.every((g, i) => { const v = SIGHT.seen[i], t = signAt(b, g); return !v || (v === 1 ? t <= SIGHT.t + 25 : t >= SIGHT.t - 25); });
+const signs = () => ENEMY[state.race].signs;
+const signName = ([a, n]) => BASE[a] ? `${n === 2 ? 'Second' : 'Third'} base` : (n > 1 ? `${n === 2 ? 'Second' : 'Third'} ` : '') + (/Refinery|Assimilator|Extractor/.test(a) ? (n > 1 ? 'gas' : 'Gas') : n > 1 ? tn(a).toLowerCase() : tn(a));
+const signAt = (b, [a, n]) => { const s = foePlay(b).steps.filter((q) => q.a === a)[n - 1 - (BASE[a] || 0)]; return s ? s.t : Infinity; };
+const fits = (b) => signs().every((g, i) => { const v = SIGHT.seen[i], t = signAt(b, g); return !v || (v === 1 ? t <= SIGHT.t + 25 : t >= SIGHT.t - 25); });
 function drawScout() {
   $('sight').value = SIGHT.t; $('sightt').textContent = clock(SIGHT.t);
-  const left = X.BUILDS.filter(fits);
-  $('signs').innerHTML = SIGNS.map((g, i) => { const v = SIGHT.seen[i], by = X.BUILDS.filter((b) => signAt(b, g) <= SIGHT.t).length; return !v && !by ? '' : `<button data-g="${i}" class="s${v || 0}" aria-label="${signName(g)}: ${v === 1 ? 'seen' : v === 2 ? 'not there' : 'not checked'}">${v === 1 ? 'Seen: ' : v === 2 ? 'Not there: ' : ''}${signName(g)}</button>`; }).join('');
+  const left = ENEMY[state.race].B.filter(fits);
+  $('signs').innerHTML = signs().map((g, i) => { const v = SIGHT.seen[i], by = ENEMY[state.race].B.filter((b) => signAt(b, g) <= SIGHT.t).length; return !v && !by ? '' : `<button data-g="${i}" class="s${v || 0}" aria-label="${signName(g)}: ${v === 1 ? 'seen' : v === 2 ? 'not there' : 'not checked'}">${v === 1 ? 'Seen: ' : v === 2 ? 'Not there: ' : ''}${signName(g)}</button>`; }).join('');
   const any = Object.values(SIGHT.seen).some(Boolean);
   // the sign that splits what is left most evenly is the best thing to look at next
-  let ask = null, bestSplit = 0; if (left.length > 1) SIGNS.forEach((g, i) => { if (SIGHT.seen[i]) return; const k = left.filter((b) => signAt(b, g) <= SIGHT.t).length, q = Math.min(k, left.length - k); if (q > bestSplit) { bestSplit = q; ask = g; } });
-  $('fits').innerHTML = (!any ? 'Tap what you saw. Tap again if you looked and it was not there. ' : left.length ? `<b>Fits:</b> ${left.map((b) => `${b.name} (lands about ${clock(foePlay(b).lands)})`).join(', ')}. ` : '<b>None of these six builds fits.</b> Be ready for anything and scout again. ') + (ask ? `Most useful thing to check at ${clock(SIGHT.t)}: <b>${signName(ask).toLowerCase()}</b>.` : any && left.length > 1 ? 'They still look the same at this time. Look again later.' : '');
-  [...$('foes').children].forEach((b, i) => { b.classList.toggle('no', any && !fits(X.BUILDS[i])); b.setAttribute('aria-pressed', foeNow() === X.BUILDS[i]); });
+  let ask = null, bestSplit = 0; if (left.length > 1) signs().forEach((g, i) => { if (SIGHT.seen[i]) return; const k = left.filter((b) => signAt(b, g) <= SIGHT.t).length, q = Math.min(k, left.length - k); if (q > bestSplit) { bestSplit = q; ask = g; } });
+  $('fits').innerHTML = (!any ? 'Tap what you saw. Tap again if you looked and it was not there. ' : left.length ? `<b>Fits:</b> ${left.map((b) => `${b.name} (lands about ${clock(foePlay(b).lands)})`).join(', ')}. ` : '<b>None of these builds fits.</b> Be ready for anything and scout again. ') + (ask ? `Most useful thing to check at ${clock(SIGHT.t)}: <b>${signName(ask).toLowerCase()}</b>.` : any && left.length > 1 ? 'They still look the same at this time. Look again later.' : '');
+  [...$('foes').children].forEach((b, i) => { b.classList.toggle('no', any && !fits(ENEMY[state.race].B[i])); b.setAttribute('aria-pressed', foeNow() === ENEMY[state.race].B[i]); });
 }
 $('sight').addEventListener('input', (e) => { SIGHT.t = +e.target.value; drawScout(); });
 $('signs').addEventListener('click', (e) => { const g = e.target.dataset.g; if (g == null) return; SIGHT.seen[g] = ((SIGHT.seen[g] || 0) + 1) % 3; drawScout(); });
 $('forget').onclick = () => { SIGHT.seen = {}; drawScout(); };
 
 const FM = { d: ['Workers', (b, t) => point(b, t).d, (p, t) => point(p, t).d], r: ['Income a minute', (b, t) => point(b, t).r, (p, t) => point(p, t).r],
-  a: ['Army value', (b, t) => b.steps.reduce((s, q) => s + (X.FIGHTERS.includes(q.a) && q.done <= t ? X.T[q.a].m + (X.T[q.a].g || 0) : 0), 0), (p, t) => Object.entries(myArmy(p, t)).reduce((s, [u, n]) => s + (F.U[u] ? F.U[u].v * n : 0), 0)] };
+  a: ['Army value', (b, t) => b.steps.reduce((s, q) => s + (ENEMY[state.race].army.includes(q.a) && q.done <= t ? ENEMY[state.race].T[q.a].m + (ENEMY[state.race].T[q.a].g || 0) : 0), 0), (p, t) => Object.entries(myArmy(p, t)).reduce((s, [u, n]) => s + (F.U[u] ? F.U[u].v * n : 0), 0)] };
 $('fmetrics').innerHTML = Object.keys(FM).map((m) => `<button data-m="${m}">${FM[m][0]}</button>`).join(''); state.fm = 'd';
 $('fmetrics').addEventListener('click', (e) => { if (e.target.dataset.m) { state.fm = e.target.dataset.m; drawFoe(); } });
 const fend = () => foePlay(foeNow()).lands + 30;
@@ -247,25 +264,33 @@ function drawFoe() {
   drawScout(); const b = foeNow(); $('foe').hidden = !b; if (!b) { battle = null; return; }
   const p = foePlay(b), t = state.ft == null ? p.lands : state.ft;
   $('foename').textContent = b.name;
-  $('foesay').innerHTML = `<b>Lands about ${clock(p.lands)}</b> with ${tArmy(p.party)}${p.partyUps.Stim ? ', with stimpack' : ''}${p.partyUps.Cloak ? ', cloaked' : ''}.`;
+  $('foesay').innerHTML = `<b>Lands about ${clock(p.lands)}</b> with ${tArmy(p.party)}${Object.keys(p.partyUps).filter((u) => u !== 'WarpGate').map((u) => u === 'Cloak' ? ', cloaked' : `, with ${({ Stim: 'stimpack', Glaives: 'glaives', Charge: 'charge' })[u] || nice(u).toLowerCase()}`).join('')}.`;
   $('foenotes').innerHTML = `<dt>How to spot it</dt><dd>${b.tell}</dd><dt>What to do</dt><dd>${b.beat}</dd><dt>If it does not kill you</dt><dd>${b.next}</dd><dt>How sure is this</dt><dd>${b.check} <a href="${b.src}" target="_blank" rel="noopener">Source</a></dd>`;
+  $('foeplay').hidden = state.race === 'Zerg'; $('foeplan').hidden = state.race !== 'Zerg';
   let last = null; $('foesteps').innerHTML = p.steps.filter((s) => !s.auto && s.t < p.lands).reduce((o, s) => { if (last && last.a === s.a && s.t - last.t < 12) last.n++; else o.push(last = { ...s, n: 1 }); return o; }, []).map((s) => `<li class="${s.t <= t ? 'past' : ''}"><b>${s.u}</b><span>${s.n > 1 ? s.n + ' ' : ''}${tn(s.a)}</span><i>${clock(s.t)}</i></li>`).join('');
   [...$('fmetrics').children].forEach((x) => x.setAttribute('aria-pressed', x.dataset.m === state.fm));
   const m = FM[state.fm]; $('frace').parentNode.classList.toggle('none', !plan);
   if (plan) {
     twoLines($('frace'), fend(), t, [[(q) => m[1](p, q), fend(), 'var(--min)'], [(q) => m[2](plan, q), plan.T, 'var(--hot)']], p.lands);
-    const dw = point(plan, t).d - point(p, t).d; $('fsay').innerHTML = `${t > plan.T + 1 ? `Your build ends at ${clock(plan.T)} with ${point(plan, t).d} drones. At ${clock(t)}` : `At ${clock(t)} you have ${point(plan, t).d} drones and`} Terran has ${point(p, t).d} SCVs${Math.abs(dw) > 1 && t <= plan.T + 1 ? `, ${Math.abs(dw)} ${dw > 0 ? 'fewer' : 'more'}` : ''}, plus the extra income from MULEs. Terran has ${tArmy(p.army(t))}.`;
+    const dw = point(plan, t).d - point(p, t).d, en = ENEMY[state.race]; $('fsay').innerHTML = `${t > plan.T + 1 ? `Your build ends at ${clock(plan.T)} with ${point(plan, t).d} drones. At ${clock(t)}` : `At ${clock(t)} you have ${point(plan, t).d} drones and`} your opponent has ${point(p, t).d} ${en.workers}${Math.abs(dw) > 1 && t <= plan.T + 1 ? `, ${Math.abs(dw)} ${dw > 0 ? 'fewer' : 'more'}` : ''}${en.extra}. They have ${tArmy(p.army(t))}.`;
     const mine = myArmy(plan, p.lands), k = b.id + key(mine), units = Object.keys(mine).some((u) => F.U[u]);
     const r = memo[k] || (memo[k] = { o: F.odds(mine, p.party, p.partyUps), f: F.fight(mine, p.party, { ups: p.partyUps, seed: 11, record: true }) });
     if (battle !== r.f) { battle = r.f; bt = 0; fighting = 0; }
     const w = r.o.wins / r.o.n, late = plan.T > p.lands + 1;
-    $('fverdict').innerHTML = (!units ? '<b class="bad">You have no army finished when it lands.</b>' : w === 1 && r.o.share >= .5 ? `<b class="good">Your ${armyText(mine)} should hold</b>, with about ${Math.round(r.o.share * 100)}% of your army left.` : w >= .5 ? `<b class="mid">Close.</b> Your ${armyText(mine)} win${w < 1 ? ' most of the time' : ''}, but only about ${Math.round(r.o.share * 100)}% survives.` : `<b class="bad">Your ${armyText(mine)} would lose.</b> About ${Math.round(r.o.foe * 100)}% of the attack survives.${p.partyUps.Cloak && !mine.SporeCrawler ? ' You have nothing that can see cloaked banshees.' : ''}`) + (late ? ` This build finishes ${Math.round(plan.T - p.lands)} seconds after the attack lands.` : p.lands - plan.T > 20 ? ` It is finished ${Math.round(p.lands - plan.T)} seconds before the attack, so you can go for more drones or more army.` : '') + (units && mine.Zergling && (p.party.Hellion || p.party.Reaper) ? ' <span class="dim">In a real game hellions and reapers run away while shooting, so trust zerglings less than this.</span>' : '');
+    $('fverdict').innerHTML = (!units ? '<b class="bad">You have no army finished when it lands.</b>' : w === 1 && r.o.share >= .5 ? `<b class="good">Your ${armyText(mine)} should hold</b>, with about ${Math.round(r.o.share * 100)}% of your army left.` : w >= .5 ? `<b class="mid">Close.</b> Your ${armyText(mine)} win${w < 1 ? ' most of the time' : ''}, but only about ${Math.round(r.o.share * 100)}% survives.` : `<b class="bad">Your ${armyText(mine)} would lose.</b> About ${Math.round(r.o.foe * 100)}% of the attack survives.${(p.partyUps.Cloak || p.party.DarkTemplar) && !mine.SporeCrawler ? ' You have nothing that can see cloaked units.' : ''}`) + (late ? ` This build finishes ${Math.round(plan.T - p.lands)} seconds after the attack lands.` : p.lands - plan.T > 20 ? ` It is finished ${Math.round(p.lands - plan.T)} seconds before the attack, so you can go for more drones or more army.` : '') + (units && mine.Zergling && (p.party.Hellion || p.party.Reaper) ? ' <span class="dim">In a real game hellions and reapers run away while shooting, so trust zerglings less than this.</span>' : '');
     drawFight();
   } else $('fverdict').textContent = 'Pick units at the top to see how your build does.';
   $('holds').innerHTML = (HOLDS[b.id] || []).map((h, i) => h ? `<li><div><b>${armyText(h.units)}</b><br><span class="dim">up to ${h.n}${h.n >= HI ? ' or more' : ''} drones, ready ${clock(h.T)}</span></div><button data-h="${i}">Show build</button></li>` : '').join('');
 }
 $('holds').addEventListener('click', (e) => { const i = e.target.dataset.h; if (i == null) return; const h = HOLDS[foeNow().id][i], k = key(h.units);
-  (SEEDS[k] = SEEDS[k] || []).push([h.n, unpack(h.list)]); state.opener = 'best'; state.drones = h.n; state.t = 0; setGoal({ ...h.units }); save(); render(); $('graph').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); });
+  (SEEDS[k] = SEEDS[k] || []).push([h.n, unpack(h.list)]); state.opener = 'best'; state.drones = h.n; state.t = 0; setGoal({ ...h.units }); save(); render(); dispatchEvent(new CustomEvent('go', { detail: 'plan' })); });
+
+// play it yourself: with the coach (Terran, Protoss) or opened in the planner (Zerg)
+$('foeplan').onclick = () => { const b = foeNow(), u = { ...b.goal.units }; state.opener = 'best'; state.drones = Math.max(LO, b.goal.drones); state.t = 0; (SEEDS[key(u)] = SEEDS[key(u)] || []).push([state.drones, unpack(FOES.orders[b.id])]); setGoal(u); save(); render(); dispatchEvent(new CustomEvent('go', { detail: 'plan' })); };
+$('foeplay').onclick = () => {
+  const b = foeNow(), p = foePlay(b), out = []; for (const s of p.steps) { if (s.t > p.lands || /^(SCV|Probe)$/.test(s.a)) continue; const l = out[out.length - 1]; if (l && l.a === s.a && s.t - l.t < 3) l.n++; else out.push({ a: s.a, t: Math.round(s.t * 10) / 10, u: s.u, n: 1 }); }
+  send({ name: `${b.name} (${state.race})`, race: state.race, patch: E.RULES.patch, steps: out }, (m) => { $('foesaid').textContent = m; });
+};
 
 // the fight, seen from above
 function drawFight() {
@@ -279,24 +304,16 @@ function drawFight() {
 $('fightgo').onclick = () => { if (fighting) { fighting = 0; drawFight(); return; } if (!battle) return; if (bt >= battle.time) bt = 0; let was = performance.now(); const me = fighting = was; const go = (now) => { if (fighting !== me) return; bt += (now - was) / 1000; was = now; if (bt >= battle.time) { bt = battle.time; fighting = 0; } drawFight(); if (fighting) requestAnimationFrame(go); }; requestAnimationFrame(go); };
 
 // ---------- an attack to be ready for ----------
-const bakedT = (k, n) => BAKED[k] ? E.simulate(unpack(BAKED[k].best[n]), { units: Object.fromEntries(k.split(',').map((q) => [q.replace(/\d+$/, ''), +q.match(/\d+$/)[0]])), drones: n }, true).T : 0;
-const ST = 'https://lotv.spawningtool.com/build/', foe = GAME && GAME.players.find((p) => p !== me);
-const THREATS = { Zerg: [
-  ['12 zerglings, rushed', bakedT('Zergling12', 14) + 40, 'Fastest possible with 14 drones, from this page, plus about 40 seconds to cross the map.'],
-  ['4 roaches, rushed', bakedT('Roach4', 14) + 50, 'Fastest possible with 14 drones, from this page, plus about 50 seconds to cross the map.'],
-  ['8 roaches, rushed', bakedT('Roach8', 16) + 50, 'Fastest possible with 16 drones, from this page, plus about 50 seconds to cross the map.']],
-Terran: X.BUILDS.map((b) => [b.name, foePlay(b).lands, b.check, b.src]),
-Protoss: [
-  ['First oracle', 240, 'Started around 3:08 in published builds. Build time and flight are my estimate. Queens and spores stop it.', ST + '121574/'],
-  ['Glaive adepts', 300, 'Glaives around 4:00, then waves of adepts from about 4:20 to 4:40.', ST + '69408/'],
-  ['Dark templar', 315, 'Warped in around 5:10 to 5:16. You need spores or an overseer, not only army.', ST + '87943/']] };
+const foe = GAME && GAME.players.find((p) => p !== me);
+const THREATS = Object.fromEntries(Object.entries(ENEMY).map(([r, q]) => [r, q.B.map((b) => [b.name, foePlay(b).lands, b.check, b.src])]));
 if (foe && foe.attack) THREATS['Your game'] = [['Their first real attack', foe.attack.t, `Your opponent had made ${armyText(foe.attack.units)} by then${foe.stats ? `, on ${(foe.stats.filter((s) => s[0] <= foe.attack.t).pop() || [])[3]} drones` : ''}.`]];
 $('threat').innerHTML = '<option value="">No attack</option>' + Object.keys(THREATS).map((r) => `<optgroup label="${r}">${THREATS[r].map((t, i) => `<option value="${r}|${i}">${esc(t[0])}, ${clock(t[1])}</option>`).join('')}</optgroup>`).join('') + '<option value="own">My own time</option>';
 const parse = (v) => { const m = /^\s*(\d+)(?::(\d{1,2}))?\s*$/.exec(v); return m ? (m[2] == null ? +m[1] : +m[1] * 60 + +m[2]) : null; };
 $('threat').addEventListener('change', (e) => { const v = e.target.value; if (!v) state.hit = null; else if (v === 'own') state.hit = state.hit || (plan ? Math.round(plan.T / 10) * 10 : 180); else { const [r, i] = v.split('|'); state.hit = THREATS[r][i][1]; } $('hit').value = state.hit ? clock(state.hit) : ''; render(); });
 $('hit').addEventListener('change', (e) => { const t = parse(e.target.value); state.hit = t && t >= 30 ? Math.min(t, 1200) : null; $('hit').value = state.hit ? clock(state.hit) : ''; $('threat').value = state.hit ? 'own' : ''; render(); });
 function drawHit() {
-  const v = $('threat').value, th = v.includes('|') ? THREATS[v.split('|')[0]][v.split('|')[1]] : null;
+  const v = $('threat').value; if (ENEMY[v.split('|')[0]] && v.split('|')[0] !== state.race) pickRace(v.split('|')[0]);
+  const th = v.includes('|') ? THREATS[v.split('|')[0]][v.split('|')[1]] : null;
   let s = '', go = null;
   if (state.hit && plan) {
     const ok = Object.keys(plans).map(Number).filter((n) => plans[n].T <= state.hit), most = ok.length ? Math.max(...ok) : 0;
@@ -307,7 +324,7 @@ function drawHit() {
       if (most !== state.drones || state.opener !== 'best') go = most;
     }
   }
-  if (th) s += `<br><span class="dim small">${esc(th[2])}${th[3] ? ` <a href="${th[3]}" target="_blank" rel="noopener">Source</a>${v.startsWith('Protoss') ? ', a community guide from an older patch' : ''}. Change the time to match what you see.` : ''}</span>`;
+  if (th) s += `<br><span class="dim small">${esc(th[2])}${th[3] ? ` <a href="${th[3]}" target="_blank" rel="noopener">Source</a>. Change the time to match what you see.` : ''}</span>`;
   $('hitsay').innerHTML = s; $('hitgo').hidden = go == null; $('hitgo').textContent = `Show the ${go}-drone build`; $('hitgo').onclick = () => { state.drones = go; state.opener = 'best'; state.t = 0; save(); render(); };
 }
 
@@ -398,16 +415,15 @@ $('copy').addEventListener('click', () => {
 
 // ---------- hand the build to the voice coach (the desktop app serves this page and listens) ----------
 const say = (text) => { $('coached').textContent = text; };
-$('coach').addEventListener('click', async () => {
-  if (!plan) return;
-  if (!IN_APP) return say('Voice coaching runs in the SC2 Copilot app. Open the app, press “Build optimizer (Zerg)”, and use this button on the page it opens.');
-  say('Sending…');
-  const steps = rows.map((r) => ({ a: r.a, t: r.t, u: r.u === '' ? null : r.u, n: CHORES[r.a] ? r.n : amount(r) }));
+async function send(build, show) {
+  if (!IN_APP) return show('The coach runs in the SC2 Copilot app on your PC, because it has to hear the game clock. The Help tab says how to get it.');
+  show('Sending…');
   try {
-    const res = await fetch('coach', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: `${goalText()} (${clock(plan.T)})`, patch: E.RULES.patch, steps }) });
-    const out = await res.json(); say(out.message);
-  } catch (e) { say('The SC2 Copilot app did not answer. If you closed it, open it and press “Build optimizer (Zerg)” again.'); }
-});
+    const res = await fetch('coach', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(build) });
+    const out = await res.json(); show(out.message); if (res.ok) dispatchEvent(new CustomEvent('go', { detail: 'practice' }));
+  } catch (e) { show('The app did not answer. If you closed it, start it again.'); }
+}
+$('coach').addEventListener('click', () => { if (plan) send({ name: `${goalText()} (${clock(plan.T)})`, patch: E.RULES.patch, steps: rows.map((r) => ({ a: r.a, t: r.t, u: r.u === '' ? null : r.u, n: CHORES[r.a] ? r.n : amount(r) })) }, say); });
 
 const goalText = () => `${armyText(state.units)} with ${state.drones} drones`;
 function describe(p) {
@@ -641,7 +657,8 @@ function render() {
   tick();
 }
 $('patch').textContent = E.RULES.patch;
-let rs; addEventListener('resize', () => { clearTimeout(rs); rs = setTimeout(() => { drawChart(); drawMine(); drawRace(); drawFoe(); }, 120); });
+let rs; addEventListener('resize', () => { clearTimeout(rs); rs = setTimeout(() => { drawChart(); drawMine(); drawRace(); drawFoe(); tick(); }, 120); });
+pickRace('Terran');
 search();
 if (document.fonts) document.fonts.ready.then(() => { loadMap(); tick(); });
 }

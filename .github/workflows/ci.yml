@@ -17,3 +17,33 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - run: pip install -e .[dev]
       - run: pytest -q
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e .[dev]
+      - run: pytest -q -rs
+      - name: Start the app the way a player does
+        shell: pwsh
+        run: |
+          Copy-Item -Recurse . $env:RUNNER_TEMP\player -Exclude .git
+          Set-Location $env:RUNNER_TEMP\player
+          cmd /c "SC2Copilot.bat < nul"
+          $file = "$env:USERPROFILE\SC2Copilot\running.json"
+          for ($i = 0; $i -lt 60 -and -not (Test-Path $file); $i++) { Start-Sleep 1 }
+          if (-not (Test-Path $file)) { Get-Content "$env:USERPROFILE\SC2Copilot\error.log" -ErrorAction SilentlyContinue; throw "The app did not start" }
+          Start-Sleep 3
+          $url = (Get-Content $file | ConvertFrom-Json).url
+          $page = Invoke-WebRequest -UseBasicParsing $url
+          if ($page.Content -notmatch "SC2 Copilot") { throw "The page did not load" }
+          (Invoke-RestMethod -Method Post -Body "{}" "${url}api/state") | ConvertTo-Json -Depth 4
+          (Invoke-RestMethod -Method Post -Body "{}" "${url}api/voices") | ConvertTo-Json
+          (Invoke-RestMethod -Method Post -Body '{"id":"example-proxy-4-reaper"}' "${url}api/start") | ConvertTo-Json
+          Start-Sleep 3
+          (Invoke-RestMethod -Method Post -Body "{}" "${url}api/state").lines
+          Invoke-RestMethod -Method Post -Body "{}" "${url}api/quit" | Out-Null

@@ -22,10 +22,10 @@ dev = ["pytest>=7.0"]
 sc2copilot = "sc2copilot.cli:main"
 
 [project.gui-scripts]
-sc2copilot-gui = "sc2copilot.gui.app:main"
+sc2copilot-gui = "sc2copilot.app.launcher:main"
 
 [tool.setuptools.packages.find]
 include = ["sc2copilot*"]
 
 [tool.setuptools.package-data]
-sc2copilot = ["data/builds/*.json", "optimizer/*.html", "optimizer/*.js", "optimizer/*.json"]
+sc2copilot = ["data/builds/*.json", "data/*.json", "optimizer/*.html", "optimizer/*.js", "optimizer/*.json"]
